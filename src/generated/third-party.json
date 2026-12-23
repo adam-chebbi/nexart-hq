@@ -119,6 +119,11 @@
    "license": "0BSD OR MIT OR Apache-2.0"
   },
   {
+   "name": "aead",
+   "version": "0.6.1",
+   "license": "MIT OR Apache-2.0"
+  },
+  {
    "name": "aes",
    "version": "0.9.4",
    "license": "MIT OR Apache-2.0"
@@ -161,6 +166,11 @@
   {
    "name": "apple-native-keyring-store",
    "version": "1.0.3",
+   "license": "MIT OR Apache-2.0"
+  },
+  {
+   "name": "argon2",
+   "version": "0.6.0",
    "license": "MIT OR Apache-2.0"
   },
   {
@@ -254,6 +264,11 @@
    "license": "MIT OR Apache-2.0"
   },
   {
+   "name": "base64ct",
+   "version": "1.8.3",
+   "license": "Apache-2.0 OR MIT"
+  },
+  {
    "name": "bit-set",
    "version": "0.11.1",
    "license": "Apache-2.0 OR MIT"
@@ -266,6 +281,11 @@
   {
    "name": "bitflags",
    "version": "2.13.2",
+   "license": "MIT OR Apache-2.0"
+  },
+  {
+   "name": "blake2",
+   "version": "0.11.0",
    "license": "MIT OR Apache-2.0"
   },
   {
@@ -364,6 +384,11 @@
    "license": "MIT OR Apache-2.0"
   },
   {
+   "name": "chacha20poly1305",
+   "version": "0.11.0",
+   "license": "Apache-2.0 OR MIT"
+  },
+  {
    "name": "cipher",
    "version": "0.5.3",
    "license": "MIT OR Apache-2.0"
@@ -397,6 +422,11 @@
    "name": "const-oid",
    "version": "0.10.3",
    "license": "Apache-2.0 OR MIT"
+  },
+  {
+   "name": "constant_time_eq",
+   "version": "0.6.2",
+   "license": "CC0-1.0 OR MIT-0 OR Apache-2.0"
   },
   {
    "name": "cookie",
@@ -472,6 +502,16 @@
    "name": "ctutils",
    "version": "0.4.9",
    "license": "Apache-2.0 OR MIT"
+  },
+  {
+   "name": "curve25519-dalek",
+   "version": "5.1.0",
+   "license": "BSD-3-Clause"
+  },
+  {
+   "name": "curve25519-dalek-derive",
+   "version": "0.1.1",
+   "license": "MIT/Apache-2.0"
   },
   {
    "name": "darling",
@@ -574,6 +614,16 @@
    "license": "MIT OR Apache-2.0"
   },
   {
+   "name": "ed25519",
+   "version": "3.0.0",
+   "license": "Apache-2.0 OR MIT"
+  },
+  {
+   "name": "ed25519-dalek",
+   "version": "3.0.0",
+   "license": "BSD-3-Clause"
+  },
+  {
    "name": "embed_plist",
    "version": "1.2.2",
    "license": "MIT OR Apache-2.0"
@@ -629,9 +679,19 @@
    "license": "MIT OR Apache-2.0"
   },
   {
+   "name": "fiat-crypto",
+   "version": "0.3.0",
+   "license": "MIT OR Apache-2.0 OR BSD-1-Clause"
+  },
+  {
    "name": "field-offset",
    "version": "0.3.7",
    "license": "MIT OR Apache-2.0"
+  },
+  {
+   "name": "filetime",
+   "version": "0.2.30",
+   "license": "MIT/Apache-2.0"
   },
   {
    "name": "flate2",
@@ -1154,6 +1214,11 @@
    "license": "MIT OR Apache-2.0"
   },
   {
+   "name": "minisign-verify",
+   "version": "0.3.2",
+   "license": "MIT"
+  },
+  {
    "name": "miniz_oxide",
    "version": "0.8.9",
    "license": "MIT OR Zlib OR Apache-2.0"
@@ -1191,6 +1256,11 @@
   {
    "name": "new_debug_unreachable",
    "version": "1.0.6",
+   "license": "MIT"
+  },
+  {
+   "name": "nix",
+   "version": "0.32.0",
    "license": "MIT"
   },
   {
@@ -1309,6 +1379,11 @@
    "license": "Zlib OR Apache-2.0 OR MIT"
   },
   {
+   "name": "objc2-osa-kit",
+   "version": "0.3.2",
+   "license": "Zlib OR Apache-2.0 OR MIT"
+  },
+  {
    "name": "objc2-quartz-core",
    "version": "0.3.2",
    "license": "Zlib OR Apache-2.0 OR MIT"
@@ -1354,6 +1429,11 @@
    "license": "MIT OR Apache-2.0"
   },
   {
+   "name": "osakit",
+   "version": "0.3.1",
+   "license": "MIT OR Apache-2.0"
+  },
+  {
    "name": "pango",
    "version": "0.22.9",
    "license": "MIT"
@@ -1379,9 +1459,19 @@
    "license": "MIT OR Apache-2.0"
   },
   {
+   "name": "password-hash",
+   "version": "0.6.1",
+   "license": "MIT OR Apache-2.0"
+  },
+  {
    "name": "percent-encoding",
    "version": "2.3.2",
    "license": "MIT OR Apache-2.0"
+  },
+  {
+   "name": "phc",
+   "version": "0.6.1",
+   "license": "Apache-2.0 OR MIT"
   },
   {
    "name": "phf",
@@ -1426,6 +1516,11 @@
   {
    "name": "polling",
    "version": "3.12.0",
+   "license": "Apache-2.0 OR MIT"
+  },
+  {
+   "name": "poly1305",
+   "version": "0.9.1",
    "license": "Apache-2.0 OR MIT"
   },
   {
@@ -1589,6 +1684,11 @@
    "license": "MIT OR Apache-2.0"
   },
   {
+   "name": "ryu",
+   "version": "1.0.23",
+   "license": "Apache-2.0 OR BSL-1.0"
+  },
+  {
    "name": "same-file",
    "version": "1.0.6",
    "license": "Unlicense/MIT"
@@ -1684,6 +1784,11 @@
    "license": "MIT OR Apache-2.0"
   },
   {
+   "name": "serde_urlencoded",
+   "version": "0.7.1",
+   "license": "MIT/Apache-2.0"
+  },
+  {
    "name": "serde_with",
    "version": "3.25.0",
    "license": "MIT OR Apache-2.0"
@@ -1722,6 +1827,11 @@
    "name": "signal-hook-registry",
    "version": "1.4.9",
    "license": "MIT OR Apache-2.0"
+  },
+  {
+   "name": "signature",
+   "version": "3.0.0",
+   "license": "Apache-2.0 OR MIT"
   },
   {
    "name": "simd_cesu8",
@@ -1834,6 +1944,11 @@
    "license": "MIT OR Apache-2.0"
   },
   {
+   "name": "tar",
+   "version": "0.4.47",
+   "license": "MIT OR Apache-2.0"
+  },
+  {
    "name": "tauri",
    "version": "2.13.1",
    "license": "Apache-2.0 OR MIT"
@@ -1851,6 +1966,11 @@
   {
    "name": "tauri-plugin-opener",
    "version": "2.7.3",
+   "license": "Apache-2.0 OR MIT"
+  },
+  {
+   "name": "tauri-plugin-updater",
+   "version": "2.14.1",
    "license": "Apache-2.0 OR MIT"
   },
   {
@@ -2009,6 +2129,11 @@
    "license": "MIT"
   },
   {
+   "name": "typed-path",
+   "version": "0.13.0",
+   "license": "MIT OR Apache-2.0"
+  },
+  {
    "name": "typeid",
    "version": "1.0.3",
    "license": "MIT OR Apache-2.0"
@@ -2031,6 +2156,11 @@
   {
    "name": "unicode-segmentation",
    "version": "1.14.0",
+   "license": "MIT OR Apache-2.0"
+  },
+  {
+   "name": "universal-hash",
+   "version": "0.6.1",
    "license": "MIT OR Apache-2.0"
   },
   {
@@ -2409,6 +2539,11 @@
    "license": "MIT"
   },
   {
+   "name": "xattr",
+   "version": "1.7.0",
+   "license": "MIT OR Apache-2.0"
+  },
+  {
    "name": "yoke",
    "version": "0.8.4",
    "license": "Unicode-3.0"
@@ -2459,6 +2594,11 @@
    "license": "Apache-2.0 OR MIT"
   },
   {
+   "name": "zeroize_derive",
+   "version": "1.5.0",
+   "license": "Apache-2.0 OR MIT"
+  },
+  {
    "name": "zerotrie",
    "version": "0.2.5",
    "license": "Unicode-3.0"
@@ -2472,6 +2612,11 @@
    "name": "zerovec-derive",
    "version": "0.11.7",
    "license": "Unicode-3.0"
+  },
+  {
+   "name": "zip",
+   "version": "9.10.1",
+   "license": "MIT"
   },
   {
    "name": "zlib-rs",

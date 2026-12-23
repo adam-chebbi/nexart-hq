@@ -156,7 +156,7 @@ pnpm dev            # the interface alone in a browser, with a local stand-in fo
 pnpm test           # interface rules (Vitest)
 pnpm check          # TypeScript
 pnpm skills         # rebuild and scan the skill catalog
-pnpm licenses       # license check; writes src/generated/third-party.json
+pnpm run licenses   # license check; writes src/generated/third-party.json
 pnpm store          # sign the Skill Store catalog (store/); --check verifies it
 pnpm verify         # all of the above plus cargo test and clippy
 pnpm tauri build    # installers, with the skills inside
