@@ -55,7 +55,16 @@ for (const [license, pkgs] of Object.entries(byLicense)) {
   for (const p of pkgs) for (const version of p.versions) npm.push({ name: p.name, version, license: p.license ?? license });
 }
 
-const meta = JSON.parse(run("cargo", ["metadata", "--format-version", "1", "--locked", "--offline"], join(root, "src-tauri")));
+// Offline first (fast, no network); a fresh machine may lack crates for other
+// platforms, so fall back to fetching them.
+const metaArgs = ["metadata", "--format-version", "1", "--locked"];
+let metaText;
+try {
+  metaText = run("cargo", [...metaArgs, "--offline"], join(root, "src-tauri"));
+} catch {
+  metaText = run("cargo", metaArgs, join(root, "src-tauri"));
+}
+const meta = JSON.parse(metaText);
 // Only crates reachable from our package through normal (non-dev) dependencies.
 const nodes = new Map(meta.resolve.nodes.map((n) => [n.id, n]));
 const self = meta.packages.find((p) => p.name === "nexart-hq");
