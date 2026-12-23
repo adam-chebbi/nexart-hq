@@ -133,13 +133,13 @@ and 13.2. Agents use the provider the user connects in Settings → AI:
 
 ## Brand
 
-The logo and wordmark are read straight from [`../brand`](../brand) through the
+The logo and wordmark are read straight from [`brand/`](brand) through the
 `@brand` import alias in `vite.config.ts`, so that folder is the single source
 of truth. The app icons in `src-tauri/icons` were generated from
 `brand/mark-dark.svg`; after changing the mark, run:
 
 ```sh
-pnpm tauri icon ../brand/mark-dark.svg
+pnpm tauri icon brand/mark-dark.svg
 ```
 
 Colors (`src/ui/theme.css`): night `#0F1724`, dawn `#F3F6F7`, sunrise

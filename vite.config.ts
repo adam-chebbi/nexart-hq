@@ -8,9 +8,9 @@ import { readFileSync } from "node:fs";
 const pkg = JSON.parse(readFileSync(new URL("./package.json", import.meta.url), "utf8")) as { version: string };
 
 const host = process.env.TAURI_DEV_HOST;
-// The logo and brand files live in ../brand and are imported from there,
+// The logo and brand files live in brand/ and are imported from there,
 // so that folder stays the single source of truth.
-const brandDir = fileURLToPath(new URL("../brand", import.meta.url));
+const brandDir = fileURLToPath(new URL("./brand", import.meta.url));
 
 export default defineConfig(() => ({
   plugins: [react()],
