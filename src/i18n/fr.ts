@@ -705,4 +705,13 @@ export const fr: Record<string, string> = {
   "From the Mistral console": "Depuis la console Mistral",
   "Any service that speaks the OpenAI chat format.": "Tout service qui parle le format de conversation OpenAI.",
   "The key that service gave you": "La clé que ce service vous a donnée",
+  // Updates (ui/UpdatePopup.tsx)
+  "New version: {v}": "Nouvelle version : {v}",
+  "You have {c}. The update is signed and checked before it is installed. Your company files are not touched.": "Vous avez la {c}. La mise à jour est signée et vérifiée avant d’être installée. Les fichiers de votre entreprise ne sont pas touchés.",
+  "Installing in {n} s. The app restarts by itself.": "Installation dans {n} s. L’application redémarre toute seule.",
+  "Not now": "Pas maintenant",
+  "Later": "Plus tard",
+  "Install updates automatically": "Installer les mises à jour automatiquement",
+  "On: a new version installs after a 15-second notice you can cancel.": "Activé : une nouvelle version s’installe après un avertissement de 15 secondes que vous pouvez annuler.",
+  "Off: a popup tells you when a new version is found, and you choose when to install it.": "Désactivé : une fenêtre vous prévient quand une nouvelle version est trouvée, et vous choisissez quand l’installer.",
 };

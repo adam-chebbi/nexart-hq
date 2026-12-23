@@ -1,8 +1,10 @@
 name: Release
 
 # Builds the installers (Windows NSIS + MSI, macOS DMG, Linux AppImage + deb)
-# with the starter skills inside, and attaches them to a draft release.
-# Start it by pushing a tag like v0.2.0.
+# with the starter skills inside, and publishes them as a GitHub release with
+# latest.json, so installed apps update themselves. Start it by pushing a tag
+# like v2.0.1 (the tag must match the version in package.json and
+# src-tauri/tauri.conf.json).
 
 on:
   push:
@@ -28,7 +30,6 @@ jobs:
     env:
       # Built into the app (option_env! in the Rust core).
       # The updater reads latest.json from the newest published release;
-      # it only appears there once you publish the draft.
       NEXART_UPDATE_URL: https://github.com/${{ github.repository }}/releases/latest/download/latest.json
       NEXART_STORE_URL: https://raw.githubusercontent.com/${{ github.repository }}/main/store
     steps:
@@ -72,8 +73,8 @@ jobs:
         with:
           tagName: ${{ github.ref_name }}
           releaseName: "Nexart HQ ${{ github.ref_name }}"
-          releaseBody: "Download the installer for your system below. The starter skills are included."
-          releaseDraft: true
+          releaseBody: "Download the installer for your system below. The starter skills are included. Installed copies of Nexart HQ update themselves."
+          releaseDraft: false
           prerelease: false
           includeUpdaterJson: true
           args: ${{ matrix.args }} --config '{"bundle":{"createUpdaterArtifacts":true}}'

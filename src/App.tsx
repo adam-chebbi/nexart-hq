@@ -4,6 +4,7 @@ import { Shell } from "./screens/Shell";
 import { Unlock } from "./screens/Unlock";
 import { useStore } from "./store";
 import { Mark } from "./ui/brand";
+import { UpdatePopup } from "./ui/UpdatePopup";
 
 export default function App() {
   const { loaded, snapshot, init, locked, lang } = useStore();
@@ -20,6 +21,11 @@ export default function App() {
     );
   }
   // Changing the language rebuilds the screens so every string follows.
-  if (locked !== null) return <Unlock key={lang} name={locked} />;
-  return snapshot ? <Shell key={lang} /> : <Onboarding key={lang} />;
+  const screen = locked !== null ? <Unlock key={lang} name={locked} /> : snapshot ? <Shell key={lang} /> : <Onboarding key={lang} />;
+  return (
+    <>
+      {screen}
+      <UpdatePopup />
+    </>
+  );
 }

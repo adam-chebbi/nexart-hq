@@ -164,8 +164,9 @@ pnpm tauri build    # installers, with the skills inside
 
 CI (`.github/workflows/ci.yml`) runs types, tests, the skill and license
 checks, `cargo test` and `clippy -D warnings` on Windows, macOS and Linux.
-Pushing a `v*` tag runs `release.yml`, which builds the installers and
-attaches them to a draft GitHub release. Add signing secrets there before
+Pushing a `v*` tag runs `release.yml`, which builds the installers for
+Windows, macOS and Linux and publishes them as a GitHub release with the
+`latest.json` the updater reads. Add signing secrets there before
 the first public release.
 
 ### Keys and secrets
@@ -184,8 +185,14 @@ GitHub secrets for `release.yml`:
 - `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`: its password
 
 The release build sets `NEXART_UPDATE_URL` (the `latest.json` of the newest
-published release) and `NEXART_STORE_URL` (`store/` on `main`). Updates reach
-users only after you publish the draft release. A local build without these
+published release) and `NEXART_STORE_URL` (`store/` on `main`). Installed apps
+check shortly after starting and every 4 hours. By default a new version
+installs after a 15-second notice that can be cancelled; with "Install updates
+automatically" off in Settings, a popup asks first.
+
+To ship a new version: set the same version in `package.json`,
+`src-tauri/tauri.conf.json` and `src-tauri/Cargo.toml`, commit, then
+`git tag v2.0.1 && git push origin v2.0.1`. A local build without these
 variables says updates are not set up, and the Skill Store uses its address
 from Settings or the last verified copy.
 

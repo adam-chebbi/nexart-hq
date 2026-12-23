@@ -6,6 +6,7 @@ import type { LockStatus, UpdateInfo } from "../domain/types";
 import { Markdown } from "../ui/Markdown";
 import { openLink } from "../ui/links";
 import "./settings.css";
+import { getAutoUpdate, setAutoUpdate } from "../ui/UpdatePopup";
 import { t } from "../i18n";
 
 // Known messages are translated; others (from providers or the system) are shown as they come.
@@ -481,6 +482,7 @@ function Security() {
 
 /** PRD X7: signed updates. */
 function Updates() {
+  const [auto, setAuto] = useState(getAutoUpdate);
   const [state, setState] = useState<{ kind: "idle" | "checking" | "none" | "found" | "installing" | "error"; info?: UpdateInfo; error?: string }>({ kind: "idle" });
   if (backend.kind !== "desktop") return null;
   const check = () => {
@@ -494,6 +496,21 @@ function Updates() {
     <section className="card settings-block">
       <h2 className="section-h">{t("Updates")}</h2>
       <p className="muted small">{t("Updates are signed. The app installs one only if its signature matches the key built into this version. Your company files are not touched.")}</p>
+      <label className="check">
+        <input
+          type="checkbox"
+          checked={auto}
+          onChange={(e) => {
+            setAuto(e.target.checked);
+            setAutoUpdate(e.target.checked);
+          }}
+        />
+        <span>
+          {t("Install updates automatically")}
+          <br />
+          <span className="muted small">{auto ? t("On: a new version installs after a 15-second notice you can cancel.") : t("Off: a popup tells you when a new version is found, and you choose when to install it.")}</span>
+        </span>
+      </label>
       <div className="budget-row">
         <button className="btn btn-small" disabled={state.kind === "checking" || state.kind === "installing"} onClick={check}>
           {state.kind === "checking" ? t("Checking…") : t("Check for updates")}
