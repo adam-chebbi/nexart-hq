@@ -44,6 +44,16 @@ pub enum ApprovalStatus {
     Rejected,
 }
 
+/// Which AI prepared a draft. Absent for drafts made by templates.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AiSource {
+    pub provider: String,
+    pub model: String,
+    pub input_tokens: Option<i64>,
+    pub output_tokens: Option<i64>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Approval {
@@ -61,6 +71,9 @@ pub struct Approval {
     pub decided_at: Option<u64>,
     /// Relative path of the file written on approval.
     pub file: Option<String>,
+    /// Set when an AI provider prepared it, so the user sees that data left the computer (PRD A8).
+    #[serde(default)]
+    pub source: Option<AiSource>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -86,6 +99,8 @@ pub struct Event {
 #[serde(rename_all = "camelCase")]
 pub struct Snapshot {
     pub root: String,
+    /// company.md as it is on disk, so the user's own edits reach the agents.
+    pub brief: String,
     pub state: State,
     pub events: Vec<Event>,
 }
@@ -99,6 +114,8 @@ pub struct NewApproval {
     pub affects: String,
     pub content: String,
     pub can_undo: bool,
+    #[serde(default)]
+    pub source: Option<AiSource>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -209,6 +226,7 @@ impl Workspace {
                 created_at,
                 decided_at: None,
                 file: None,
+                source: a.source,
             })
             .collect::<Vec<_>>();
 
@@ -273,9 +291,42 @@ impl Workspace {
     pub fn snapshot(&self) -> Result<Snapshot, String> {
         Ok(Snapshot {
             root: self.root.to_string_lossy().into_owned(),
+            brief: fs::read_to_string(self.root.join("company.md")).unwrap_or_default(),
             state: self.load_state()?,
             events: self.read_events()?,
         })
+    }
+
+    /// Puts a new draft on the Approvals desk.
+    pub fn add_draft(&self, a: NewApproval) -> Result<(), String> {
+        let mut state = self.load_state()?;
+        if !state.departments.iter().any(|d| d.id == a.department_id) {
+            return Err(format!("There is no {} floor in this company.", a.department_id));
+        }
+        let approval = Approval {
+            id: new_id("apr", state.approvals.len()),
+            department_id: a.department_id,
+            title: a.title,
+            reason: a.reason,
+            affects: a.affects,
+            content: a.content,
+            can_undo: a.can_undo,
+            status: ApprovalStatus::Waiting,
+            created_at: now_ms(),
+            decided_at: None,
+            file: None,
+            source: a.source,
+        };
+        let (dept, title) = (approval.department_id.clone(), approval.title.clone());
+        state.approvals.push(approval);
+        self.save_state(&state)?;
+        self.append_event("approval_requested", Some(&dept), &format!("{title} is ready to check"))
+    }
+
+    /// Records one AI call with its tokens (PRD K1). Written by the core, not the interface.
+    pub fn log_ai_call(&self, department_id: Option<&str>, provider: &str, model: &str, tokens: Option<i64>) -> Result<(), String> {
+        let used = tokens.map(|t| format!("{t} tokens")).unwrap_or_else(|| "tokens not reported".into());
+        self.append_event("ai_call", department_id, &format!("Sent to {provider} ({model}): {used}"))
     }
 
     /// The only way an approval changes status. Approving writes the
@@ -361,6 +412,7 @@ mod tests {
                 affects: "Only you".into(),
                 content: "Mon: behind the scenes".into(),
                 can_undo: true,
+                source: None,
             }],
         }
     }
@@ -398,6 +450,34 @@ mod tests {
         fs::create_dir_all(parent.join("Lumina")).unwrap();
         assert_eq!(Workspace::fresh_root(&parent, "Lumina"), parent.join("Lumina 2"));
         fs::remove_dir_all(parent).unwrap();
+    }
+
+    #[test]
+    fn ai_drafts_join_the_desk_and_calls_are_logged() {
+        let root = temp_root("draft");
+        let ws = Workspace::create(root.clone(), sample()).unwrap();
+        ws.log_ai_call(Some("marketing"), "openrouter", "openrouter/free", Some(1200)).unwrap();
+        ws.add_draft(NewApproval {
+            department_id: "marketing".into(),
+            title: "Spring post".into(),
+            reason: "You asked".into(),
+            affects: "Only you".into(),
+            content: "Text".into(),
+            can_undo: true,
+            source: Some(AiSource { provider: "openrouter".into(), model: "x".into(), input_tokens: Some(1000), output_tokens: Some(200) }),
+        })
+        .unwrap();
+        let snap = ws.snapshot().unwrap();
+        assert_eq!(snap.state.approvals.len(), 2);
+        assert!(snap.state.approvals[1].source.is_some());
+        assert!(snap.events.iter().any(|e| e.kind == "ai_call" && e.summary.contains("1200 tokens")));
+        assert!(snap.brief.starts_with("# Lumina"));
+        // A floor that does not exist is refused.
+        let mut bad = NewApproval { department_id: "legal".into(), title: "x".into(), reason: "".into(), affects: "".into(), content: "".into(), can_undo: true, source: None };
+        assert!(ws.add_draft(bad).is_err());
+        bad = NewApproval { department_id: "marketing".into(), title: "y".into(), reason: "".into(), affects: "".into(), content: "".into(), can_undo: true, source: None };
+        assert!(ws.add_draft(bad).is_ok());
+        fs::remove_dir_all(root).unwrap();
     }
 
     #[test]

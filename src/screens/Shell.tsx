@@ -4,7 +4,10 @@ import { DEPARTMENTS } from "../domain/departments";
 import type { DepartmentId } from "../domain/types";
 import { floors, useStore, waiting, type Screen } from "../store";
 import { Wordmark, setTheme, useTheme } from "../ui/brand";
+import { providerInfo } from "../domain/providers";
 import { ApprovalsScreen } from "./Approvals";
+import { AskPanel } from "./Ask";
+import { SettingsScreen } from "./Settings";
 import { FilesScreen } from "./Files";
 import { TodayScreen } from "./Today";
 import { TowerScreen } from "./TowerScreen";
@@ -15,10 +18,11 @@ const NAV: { id: Screen; label: string; key: string }[] = [
   { id: "today", label: "Today", key: "2" },
   { id: "approvals", label: "Approvals", key: "3" },
   { id: "files", label: "Files", key: "4" },
+  { id: "settings", label: "Settings", key: "5" },
 ];
 
 export function Shell() {
-  const { snapshot, screen, go, error, clearError } = useStore();
+  const { snapshot, screen, go, error, clearError, ask, ai } = useStore();
   const [palette, setPalette] = useState(false);
   const pending = waiting(snapshot).length;
 
@@ -55,9 +59,20 @@ export function Shell() {
           </button>
         ))}
         <div className="sidebar-foot">
-          <p className="muted small">
-            Built-in AI is not installed in this build. Everything you see was prepared by templates, with no AI and no internet.
-          </p>
+          {ai?.provider && ai.model && ai.keys[ai.provider] ? (
+            <p className="small">
+              <span className="ok">●</span> AI: {providerInfo(ai.provider).name}
+              <br />
+              <code className="muted">{ai.model}</code>
+            </p>
+          ) : (
+            <p className="muted small">
+              No AI connected. Agents use templates.{" "}
+              <button className="link" onClick={() => go("settings")}>
+                Connect one
+              </button>
+            </p>
+          )}
         </div>
       </nav>
 
@@ -66,6 +81,7 @@ export function Shell() {
         {screen === "today" && <TodayScreen />}
         {screen === "approvals" && <ApprovalsScreen />}
         {screen === "files" && <FilesScreen />}
+        {screen === "settings" && <SettingsScreen />}
       </main>
 
       <StatusBar />
@@ -79,6 +95,7 @@ export function Shell() {
         </div>
       )}
       {palette && <CommandPalette onClose={() => setPalette(false)} />}
+      {ask && <AskPanel />}
     </div>
   );
 }
@@ -168,7 +185,7 @@ interface Command {
 
 /** Ctrl+K: search, open and jump (PRD 9.3). Asking the AI arrives with the engine. */
 function CommandPalette({ onClose }: { onClose(): void }) {
-  const { snapshot, go, selectFloor, setSimpleView, simpleView } = useStore();
+  const { snapshot, go, selectFloor, setSimpleView, simpleView, openAsk } = useStore();
   const [q, setQ] = useState("");
   const [active, setActive] = useState(0);
   const input = useRef<HTMLInputElement>(null);
@@ -181,8 +198,11 @@ function CommandPalette({ onClose }: { onClose(): void }) {
       { label: simpleView ? "3D view" : "Simple view", hint: "Switch", run: () => setSimpleView(!simpleView) },
     ];
     const needle = q.trim().toLowerCase();
-    return needle ? list.filter((c) => c.label.toLowerCase().includes(needle)) : list;
-  }, [q, snapshot, go, selectFloor, setSimpleView, simpleView]);
+    const ask: Command = { label: needle ? `Ask your company: "${q.trim()}"` : "Ask your company…", hint: "AI", run: () => openAsk({ text: q.trim(), departmentId: null }) };
+    if (!needle) return [ask, ...list];
+    // Anything typed can become a request; matching shortcuts come first.
+    return [...list.filter((c) => c.label.toLowerCase().includes(needle)), ask];
+  }, [q, snapshot, go, selectFloor, setSimpleView, simpleView, openAsk]);
 
   useEffect(() => input.current?.focus(), []);
   useEffect(() => setActive(0), [q]);
@@ -219,11 +239,7 @@ function CommandPalette({ onClose }: { onClose(): void }) {
               <span className="muted small">{c.hint}</span>
             </li>
           ))}
-          {commands.length === 0 && (
-            <li className="muted empty">
-              Nothing matches. Asking your company in your own words comes with the built-in AI, in the next build.
-            </li>
-          )}
+
         </ul>
       </div>
     </div>

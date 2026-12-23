@@ -40,6 +40,14 @@ export interface Department {
   charter: string;
 }
 
+/** Which AI prepared a draft (PRD A8: the user sees that data left the computer). */
+export interface AiSource {
+  provider: string;
+  model: string;
+  inputTokens: number | null;
+  outputTokens: number | null;
+}
+
 export type ApprovalStatus = "waiting" | "approved" | "rejected";
 
 export interface Approval {
@@ -54,20 +62,23 @@ export interface Approval {
   createdAt: number;
   decidedAt: number | null;
   file: string | null;
+  source?: AiSource | null;
 }
 
-export type NewApproval = Pick<Approval, "departmentId" | "title" | "reason" | "affects" | "content" | "canUndo">;
+export type NewApproval = Pick<Approval, "departmentId" | "title" | "reason" | "affects" | "content" | "canUndo"> & { source?: AiSource | null };
 
 export interface CompanyEvent {
   id: string;
   at: number;
-  kind: "company_opened" | "department_created" | "approval_requested" | "approval_approved" | "approval_rejected";
+  kind: "company_opened" | "department_created" | "approval_requested" | "approval_approved" | "approval_rejected" | "ai_call";
   departmentId: DepartmentId | null;
   summary: string;
 }
 
 export interface Snapshot {
   root: string;
+  /** company.md as it is on disk. */
+  brief: string;
   state: { profile: Profile; departments: Department[]; approvals: Approval[] };
   events: CompanyEvent[];
 }

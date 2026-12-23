@@ -9,6 +9,7 @@ import { ApprovalCard } from "./Approvals";
 const TowerScene = lazy(() => import("../tower/TowerScene").then((m) => ({ default: m.TowerScene })));
 
 const STATE_LABEL: Record<AgentState, string> = {
+  working: "Working",
   waiting: "Waiting for you",
   done: "Done",
   resting: "Resting",
@@ -27,11 +28,11 @@ function useReducedMotion() {
 }
 
 export function TowerScreen() {
-  const { snapshot, floor, inside, simpleView, justOpened, selectFloor, stepOut } = useStore();
+  const { snapshot, floor, inside, simpleView, justOpened, selectFloor, stepOut, working } = useStore();
   const theme = useTheme();
   const reducedMotion = useReducedMotion();
   const list = floorsOf(snapshot);
-  const states = useMemo(() => Object.fromEntries(list.map((f) => [f.id, agentState(snapshot, f.id)])), [list, snapshot]);
+  const states = useMemo(() => Object.fromEntries(list.map((f) => [f.id, agentState(snapshot, f.id, working)])), [list, snapshot, working]);
 
   // T1: Esc steps out.
   useEffect(() => {
@@ -155,7 +156,7 @@ function SimpleTower({ floors, states, selected, onSelect }: { floors: Departmen
 
 /** Inside a floor: the agent, what it is doing, why, and the work on its desk (T6). */
 function Office({ dept, state, onClose }: { dept: Department; state: AgentState; onClose(): void }) {
-  const { snapshot } = useStore();
+  const { snapshot, openAsk } = useStore();
   const spec = DEPARTMENTS[dept.id];
   const items = approvalsFor(snapshot, dept.id);
   const open = items.filter((a) => a.status === "waiting");
@@ -177,6 +178,11 @@ function Office({ dept, state, onClose }: { dept: Department; state: AgentState;
       </header>
       <div className="office-body">
         <p>{spec.mission}</p>
+        {dept.id !== "board" && (
+          <button className="btn btn-primary office-job" onClick={() => openAsk({ text: "", departmentId: dept.id })}>
+            Give {dept.lead === "You" ? "this floor" : `the ${dept.lead}`} a job
+          </button>
+        )}
         {dept.id === "board" ? (
           <p className="muted">This is your floor. Decisions you make on the Approvals desk are recorded here and in board/decisions.md.</p>
         ) : (

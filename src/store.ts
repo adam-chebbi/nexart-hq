@@ -1,16 +1,22 @@
 import { create } from "zustand";
-import { backend } from "./backend";
+import { backend, type AiSettings, type AiStatus } from "./backend";
 import { sortFloors } from "./domain/departments";
-import type { Approval, Department, DepartmentId, NewCompany, Snapshot } from "./domain/types";
+import type { Approval, Department, DepartmentId, NewApproval, NewCompany, Snapshot } from "./domain/types";
 
-export type Screen = "tower" | "today" | "approvals" | "files";
+export type Screen = "tower" | "today" | "approvals" | "files" | "settings";
+
+/** The Ask panel: a request for the company, optionally for one floor. */
+export interface AskState {
+  text: string;
+  departmentId: DepartmentId | null;
+}
 
 /**
  * What a floor's agent is doing, derived only from real data (PRD principle 1).
- * "working" and "blocked" exist in the design (T4) but appear only once the
- * AI engine runs tasks; until then nothing pretends to be busy.
+ * "working" is shown only while a real AI request for that floor is in
+ * flight; nothing pretends to be busy. "blocked" arrives with task runs.
  */
-export type AgentState = "waiting" | "done" | "resting";
+export type AgentState = "working" | "waiting" | "done" | "resting";
 
 interface Store {
   snapshot: Snapshot | null;
@@ -23,7 +29,15 @@ interface Store {
   /** True right after onboarding, so the building rises once. */
   justOpened: boolean;
   error: string | null;
+  ai: AiStatus | null;
+  ask: AskState | null;
+  /** The floor whose agent is waiting for an AI answer right now. */
+  working: DepartmentId | null;
   init(): Promise<void>;
+  saveAi(settings: Partial<AiSettings>): Promise<void>;
+  setAi(ai: AiStatus): void;
+  openAsk(ask: AskState | null): void;
+  addDraft(draft: NewApproval): Promise<void>;
   create(input: NewCompany): Promise<void>;
   decide(id: string, approve: boolean, edited?: string): Promise<void>;
   closeCompany(): Promise<void>;
@@ -65,12 +79,36 @@ export const useStore = create<Store>((set, get) => ({
   simpleView: savedSimpleView(),
   justOpened: false,
   error: null,
+  ai: null,
+  ask: null,
+  working: null,
 
   async init() {
     try {
-      set({ snapshot: await backend.load(), loaded: true });
+      const [snapshot, ai] = await Promise.all([backend.load(), backend.aiStatus().catch(() => null)]);
+      set({ snapshot, ai, loaded: true });
     } catch (e) {
       set({ loaded: true, error: message(e) });
+    }
+  },
+  async saveAi(patch) {
+    const ai = get().ai;
+    if (!ai) return;
+    const { keys: _keys, ...settings } = ai;
+    try {
+      set({ ai: await backend.aiSaveSettings({ ...settings, ...patch }) });
+    } catch (e) {
+      set({ error: message(e) });
+    }
+  },
+  setAi: (ai) => set({ ai }),
+  openAsk: (ask) => set({ ask }),
+  async addDraft(draft) {
+    try {
+      set({ snapshot: await backend.addDraft(draft) });
+    } catch (e) {
+      set({ error: message(e) });
+      throw e;
     }
   },
   async create(input) {
@@ -122,7 +160,8 @@ export function waiting(s: Snapshot | null, dept?: DepartmentId): Approval[] {
   return approvalsFor(s, dept).filter((a) => a.status === "waiting");
 }
 
-export function agentState(s: Snapshot | null, dept: DepartmentId): AgentState {
+export function agentState(s: Snapshot | null, dept: DepartmentId, working: DepartmentId | null = null): AgentState {
+  if (working === dept) return "working";
   const list = approvalsFor(s, dept);
   if (list.some((a) => a.status === "waiting")) return "waiting";
   if (list.some((a) => a.status === "approved")) return "done";

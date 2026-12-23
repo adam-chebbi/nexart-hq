@@ -13,7 +13,7 @@ document was written under the working name DAYZERO; the product is now
 
 ## Status: Phase 1 foundation
 
-What works now, with no AI model and no internet:
+What works now. Everything except "Ask your company" works with no AI and no internet:
 
 | Area | PRD | State |
 |---|---|---|
@@ -28,12 +28,41 @@ What works now, with no AI model and no internet:
 | Append-only event log in `.nexart/events.jsonl` | X5, T7 | Working |
 | `Ctrl+K` palette: jump to screens, floors and approvals | 9.3 | Working (no free-text asking yet) |
 | Light and dark theme from the brand colors | 9.4 | Working |
+| AI providers: Claude, OpenAI, Gemini, OpenRouter, OmniRoute, Groq, DeepSeek, Mistral, any OpenAI-compatible service | 13.3 | Working (needs your key) |
+| Free badges from live prices, "Free only" switch on by default, enforced in Rust | 13.3 A4 | Working |
+| Keys in the system vault (Windows Credential Manager, macOS Keychain, Secret Service) | A3 | Working |
+| Ask your company (`Ctrl+K` or "Give a job" on a floor): routed to a floor, drafted by AI, put on the Approvals desk | 7.2, D2 partly | Working |
+| Every AI call logged with its tokens; every draft shows where it was made | K1, A8 | Working |
 
-Not built yet, in rough order: built-in AI (llama.cpp) and the model download,
-CEO delegation and handoffs, adding floors, Skill Store, Token Saver
-accounting, Social Desk, client search, French interface, backups, and
-encryption. The interface says so where a user would look for them, and the
-Tower never shows an agent as "working" until a real engine runs tasks.
+Not built yet, in rough order: CEO delegation and handoffs between floors,
+adding floors, token budgets and the weekly usage view, Skill Store, Social
+Desk, client search, French interface, backups, and encryption. The Tower
+shows an agent as "working" only while a real AI request for its floor is in
+flight.
+
+## AI: your provider, your key
+
+**Decision (2026-12-23): Nexart HQ installs no AI engine.** No Ollama, no
+llama.cpp, no model downloads. This replaces the "built-in AI" of PRD 13.1
+and 13.2. Agents use the provider the user connects in Settings → AI:
+
+| Provider | Cost label | How "free" is decided |
+|---|---|---|
+| OpenRouter | Free models | Per model, from OpenRouter's live price list: a model is **Free** only when its prompt and completion prices are both 0. `openrouter/free` picks a free model automatically. OpenRouter limits free models to 20 requests a minute and 50 a day (1,000 a day after $10 of credits). |
+| Google Gemini | Free tier | Google's free tier; Google sets and changes the limits. |
+| Groq | Free tier | Groq's free tier; Groq sets and changes the limits. |
+| OmniRoute | Self-hosted | An MIT-licensed router the user runs (`http://localhost:20128/v1` by default). It is free when the user connects free providers to it. Nexart HQ connects to it and never installs it. |
+| Anthropic (Claude), OpenAI, DeepSeek, Mistral, custom | Paid | The provider bills the user directly. |
+
+- **Free only** is on by default (PRD A4) and is checked in `src-tauri/src/ai.rs`
+  before any request leaves, so the interface cannot bypass it.
+- Claude uses Anthropic's official Rust SDK (`anthropic` crate) with
+  server-side refusal fallbacks enabled; the others use the OpenAI chat format
+  over `reqwest`.
+- Model lists are loaded live from each provider. The app keeps no hardcoded
+  list of free models, because those lists change every few weeks.
+- What is sent: the fixed agent rules, the Company Brief (`company.md`), the
+  floor's charter and the user's request. Nothing else.
 
 ## Brand
 
@@ -62,21 +91,23 @@ pnpm check          # TypeScript
 cd src-tauri && cargo test   # company folder, event log, approvals
 ```
 
-The browser mode keeps its data in `localStorage` and cannot open folders. Use
-it for interface work only.
+The browser mode keeps its data in `localStorage`, cannot open folders and
+cannot call AI providers (keys live in the desktop app's system vault). Use it
+for interface work only.
 
 ## Where things are
 
 ```
 src/
-  domain/        rules with no UI: departments, onboarding question tree, packs, starter work
+  domain/        rules with no UI: departments, onboarding, starter work, providers, prompts
   backend/       one door to the data: Tauri commands, or the browser stand-in
   store.ts       app state; agent states are derived from real data only
   screens/       Onboarding, Shell (top bar, menu, status, Ctrl+K), Tower, Approvals, Today, Files
   tower/         the 3D scene (Three.js via React Three Fiber), loaded on demand
-  ui/            theme tokens, logo, Markdown reader
+  ui/            theme tokens, logo, Markdown reader, external links
 src-tauri/src/
   workspace.rs   the company folder: state, event log, the only place approvals change
+  ai.rs          providers, keys in the vault, the Free only rule, model lists, chat
   lib.rs         Tauri commands
 ```
 

@@ -124,6 +124,11 @@ export function ApprovalCard({ approval: a, compact, active, editing: editingPro
 
       {open && (
         <>
+          <p className={`source small ${a.source ? "" : "muted"}`}>
+            {a.source
+              ? `Prepared with AI: ${a.source.provider} · ${a.source.model}${a.source.inputTokens != null && a.source.outputTokens != null ? ` · ${(a.source.inputTokens + a.source.outputTokens).toLocaleString()} tokens` : ""} · the request left this computer`
+              : "Prepared from a template · no AI · nothing left this computer"}
+          </p>
           <dl className="facts">
             <div>
               <dt>What</dt>
@@ -139,7 +144,7 @@ export function ApprovalCard({ approval: a, compact, active, editing: editingPro
             </div>
             <div>
               <dt>Cost</dt>
-              <dd>Nothing · made on this computer</dd>
+              <dd>{a.source ? "Already used: see the tokens above. Approving costs nothing." : "Nothing · made on this computer"}</dd>
             </div>
             <div>
               <dt>Undo</dt>

@@ -304,6 +304,7 @@ function Floor({ dept, level, state, selected, hovered, riseDelay, born, onHover
 /** One desk per agent (T3). The marker above shows the state without reading (T4). */
 function Desk({ state }: { state: AgentState }) {
   const lampOn = state !== "resting";
+  const busy = state === "working";
   return (
     <group position={[-0.8, 0.12, 0.1]}>
       <mesh position={[0, 0.38, 0]} castShadow>
@@ -319,7 +320,7 @@ function Desk({ state }: { state: AgentState }) {
       {/* Screen */}
       <mesh position={[0, 0.66, -0.22]} castShadow>
         <boxGeometry args={[0.7, 0.42, 0.04]} />
-        <meshStandardMaterial color={C.screen} emissive={lampOn ? new THREE.Color("#5B7BA6") : C.night} emissiveIntensity={lampOn ? 0.5 : 0} />
+        <meshStandardMaterial color={C.screen} emissive={busy ? new THREE.Color("#8FB4FF") : lampOn ? new THREE.Color("#5B7BA6") : C.night} emissiveIntensity={busy ? 1.2 : lampOn ? 0.5 : 0} />
       </mesh>
       {/* Mug: a small human detail (PRD 9.4) */}
       <mesh position={[0.55, 0.46, 0.15]}>
@@ -341,7 +342,7 @@ function Desk({ state }: { state: AgentState }) {
 }
 
 function StateMarker({ state }: { state: AgentState }) {
-  if (state === "resting") return null;
+  if (state === "resting" || state === "working") return null;
   const color = state === "waiting" ? C.sunrise : C.done;
   return (
     <group position={[0, 1.18, 0.62]}>

@@ -72,7 +72,7 @@ export function TodayScreen() {
             <ol>
               <li>Open the files your floors produced and fill in the [brackets].</li>
               <li>Step into a floor and read its charter.</li>
-              <li>Come back tomorrow: new drafts will be waiting once the built-in AI is installed.</li>
+              <li>Ask your company for something with <kbd>Ctrl K</kbd>. With an AI provider connected, the right floor prepares it.</li>
             </ol>
           )}
           <div className="brief-actions">
