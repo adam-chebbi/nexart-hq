@@ -65,7 +65,101 @@ export function SettingsScreen() {
       </div>
 
       {open && <ProviderPanel key={open} info={providerInfo(open)} />}
+
+      <Backups />
+      <About />
     </div>
+  );
+}
+
+/** PRD X8: a daily copy of the company state, kept for 14 days. */
+function Backups() {
+  const apply = useStore((s) => s.apply);
+  const [days, setDays] = useState<number[] | null>(null);
+  const [note, setNote] = useState<string | null>(null);
+  useEffect(() => {
+    backend.backups().then(setDays, () => setDays([]));
+  }, []);
+  if (backend.kind !== "desktop") return null;
+  const label = (d: number) => new Date(d * 864e5).toLocaleDateString(undefined, { dateStyle: "full" });
+  return (
+    <section className="card settings-block">
+      <h2 className="section-h">Backups</h2>
+      <p className="muted small">
+        Before the first change of each day, the company state, its log and the Company Brief are copied to <code>.nexart/backups</code>. The last 14 days are kept.
+        Putting a backup back first saves the present state, so it can be undone.
+      </p>
+      {days && days.length === 0 && <p className="muted small">No backups yet. The first one is made tomorrow, before the first change.</p>}
+      <ul className="plain">
+        {[...(days ?? [])].reverse().map((d) => (
+          <li key={d} className="backup-row">
+            <span>{label(d)}</span>
+            <button
+              className="btn btn-small"
+              onClick={async () => {
+                if (!window.confirm(`Put back the backup from ${label(d)}? The present state is saved first.`)) return;
+                if (await apply(() => backend.restore(d))) setNote(`The backup from ${label(d)} is back.`);
+              }}
+            >
+              Put back
+            </button>
+          </li>
+        ))}
+      </ul>
+      {note && <p className="small">{note}</p>}
+    </section>
+  );
+}
+
+interface ThirdParty {
+  generated: string;
+  npm: { name: string; version: string; license: string }[];
+  rust: { name: string; version: string; license: string }[];
+}
+
+/** PRD O2: every open-source part the app ships with, and its license. */
+function About() {
+  const [list, setList] = useState<ThirdParty | null>(null);
+  const [show, setShow] = useState(false);
+  useEffect(() => {
+    if (show && !list) import("../generated/third-party.json").then((m) => setList(m.default as ThirdParty), () => setList(null));
+  }, [show, list]);
+  return (
+    <section className="card settings-block">
+      <h2 className="section-h">About Nexart HQ</h2>
+      <p className="small">
+        Version {__APP_VERSION__}. Your company lives in plain files on this computer. Keys stay in the system vault. Nothing is sent anywhere except the AI requests
+        you make, to the provider you chose.
+      </p>
+      <button className="btn btn-small" onClick={() => setShow((s) => !s)}>
+        {show ? "Hide" : "Show"} open-source parts
+      </button>
+      {show && list && (
+        <div className="oss">
+          <p className="muted small">
+            {list.npm.length + list.rust.length} parts, checked {list.generated}. Thank you to everyone who made them.
+          </p>
+          <table className="usage-table">
+            <thead>
+              <tr>
+                <th>Part</th>
+                <th>Version</th>
+                <th>License</th>
+              </tr>
+            </thead>
+            <tbody>
+              {[...list.npm, ...list.rust].map((p) => (
+                <tr key={`${p.name}@${p.version}`}>
+                  <td>{p.name}</td>
+                  <td className="muted">{p.version}</td>
+                  <td className="muted">{p.license}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
   );
 }
 

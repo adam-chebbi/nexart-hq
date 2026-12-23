@@ -3,7 +3,7 @@ import { backend, type AiSettings, type AiStatus } from "./backend";
 import { sortFloors } from "./domain/departments";
 import type { Approval, Department, DepartmentId, NewApproval, NewCompany, Snapshot } from "./domain/types";
 
-export type Screen = "tower" | "today" | "approvals" | "files" | "settings";
+export type Screen = "tower" | "today" | "approvals" | "skills" | "usage" | "files" | "settings";
 
 /** The Ask panel: a request for the company, optionally for one floor. */
 export interface AskState {
@@ -48,6 +48,13 @@ interface Store {
   settle(): void;
   setSimpleView(on: boolean): void;
   clearError(): void;
+  /** Runs one change through the backend and keeps the new snapshot. */
+  apply(change: () => Promise<Snapshot>): Promise<boolean>;
+  stopAi(): Promise<void>;
+  resumeAi(): Promise<void>;
+  /** The floor that just opened, so it rises in once. */
+  risen: DepartmentId | null;
+  addFloor(dept: Department): Promise<void>;
 }
 
 const SIMPLE_KEY = "nexart-hq:simple-view";
@@ -82,6 +89,34 @@ export const useStore = create<Store>((set, get) => ({
   ai: null,
   ask: null,
   working: null,
+  risen: null,
+
+  async apply(change) {
+    try {
+      set({ snapshot: await change() });
+      return true;
+    } catch (e) {
+      set({ error: message(e) });
+      return false;
+    }
+  },
+  async stopAi() {
+    try {
+      set({ ai: await backend.aiStop(), working: null });
+    } catch (e) {
+      set({ error: message(e) });
+    }
+  },
+  async resumeAi() {
+    try {
+      set({ ai: await backend.aiResume() });
+    } catch (e) {
+      set({ error: message(e) });
+    }
+  },
+  async addFloor(dept) {
+    if (await get().apply(() => backend.addFloor(dept))) set({ risen: dept.id, floor: dept.id, screen: "tower" });
+  },
 
   async init() {
     try {
@@ -94,7 +129,7 @@ export const useStore = create<Store>((set, get) => ({
   async saveAi(patch) {
     const ai = get().ai;
     if (!ai) return;
-    const { keys: _keys, ...settings } = ai;
+    const { keys: _keys, stopped: _stopped, ...settings } = ai;
     try {
       set({ ai: await backend.aiSaveSettings({ ...settings, ...patch }) });
     } catch (e) {
@@ -166,4 +201,9 @@ export function agentState(s: Snapshot | null, dept: DepartmentId, working: Depa
   if (list.some((a) => a.status === "waiting")) return "waiting";
   if (list.some((a) => a.status === "approved")) return "done";
   return "resting";
+}
+
+export function skillsFor(s: Snapshot | null, dept?: DepartmentId) {
+  const list = s?.state.skills ?? [];
+  return dept ? list.filter((k) => k.department === dept) : list;
 }

@@ -8,6 +8,9 @@ import { providerInfo } from "../domain/providers";
 import { ApprovalsScreen } from "./Approvals";
 import { AskPanel } from "./Ask";
 import { SettingsScreen } from "./Settings";
+import { SkillsScreen } from "./Skills";
+import { UsageScreen } from "./Usage";
+import { ErrorBoundary } from "../ui/ErrorBoundary";
 import { FilesScreen } from "./Files";
 import { TodayScreen } from "./Today";
 import { TowerScreen } from "./TowerScreen";
@@ -17,12 +20,14 @@ const NAV: { id: Screen; label: string; key: string }[] = [
   { id: "tower", label: "Tower", key: "1" },
   { id: "today", label: "Today", key: "2" },
   { id: "approvals", label: "Approvals", key: "3" },
-  { id: "files", label: "Files", key: "4" },
-  { id: "settings", label: "Settings", key: "5" },
+  { id: "skills", label: "Skills", key: "4" },
+  { id: "usage", label: "Usage", key: "5" },
+  { id: "files", label: "Files", key: "6" },
+  { id: "settings", label: "Settings", key: "7" },
 ];
 
 export function Shell() {
-  const { snapshot, screen, go, error, clearError, ask, ai } = useStore();
+  const { snapshot, screen, go, error, clearError, ask, ai, stopAi } = useStore();
   const [palette, setPalette] = useState(false);
   const pending = waiting(snapshot).length;
 
@@ -31,6 +36,11 @@ export function Shell() {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         setPalette((p) => !p);
+      }
+      // Emergency stop (PRD X4): works from anywhere.
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === "s") {
+        e.preventDefault();
+        void stopAi();
       }
       // Alt+1..4 jumps between screens without leaving the keyboard (PRD 17 accessibility).
       if (e.altKey && !e.ctrlKey) {
@@ -43,7 +53,7 @@ export function Shell() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [go]);
+  }, [go, stopAi]);
 
   if (!snapshot) return null;
   const company = snapshot.state.profile.name || "My Company";
@@ -77,11 +87,15 @@ export function Shell() {
       </nav>
 
       <main className="main" id="main">
-        {screen === "tower" && <TowerScreen />}
-        {screen === "today" && <TodayScreen />}
-        {screen === "approvals" && <ApprovalsScreen />}
-        {screen === "files" && <FilesScreen />}
-        {screen === "settings" && <SettingsScreen />}
+        <ErrorBoundary key={screen}>
+          {screen === "tower" && <TowerScreen />}
+          {screen === "today" && <TodayScreen />}
+          {screen === "approvals" && <ApprovalsScreen />}
+          {screen === "skills" && <SkillsScreen />}
+          {screen === "usage" && <UsageScreen />}
+          {screen === "files" && <FilesScreen />}
+          {screen === "settings" && <SettingsScreen />}
+        </ErrorBoundary>
       </main>
 
       <StatusBar />
@@ -102,7 +116,7 @@ export function Shell() {
 
 function TopBar({ company, onAsk }: { company: string; onAsk(): void }) {
   const theme = useTheme();
-  const { simpleView, setSimpleView, closeCompany } = useStore();
+  const { simpleView, setSimpleView, closeCompany, ai, working, stopAi, resumeAi } = useStore();
   const [menu, setMenu] = useState(false);
 
   return (
@@ -140,6 +154,19 @@ function TopBar({ company, onAsk }: { company: string; onAsk(): void }) {
         <kbd>Ctrl K</kbd>
       </button>
       <div className="topbar-tools">
+        {ai?.stopped ? (
+          <button className="btn btn-small btn-primary" onClick={() => void resumeAi()} title="AI work is stopped">
+            Resume AI
+          </button>
+        ) : (
+          <button
+            className={`btn btn-small ${working ? "btn-danger" : "btn-ghost"}`}
+            onClick={() => void stopAi()}
+            title="Emergency stop: cancel all AI work now (Ctrl+Shift+S)"
+          >
+            ■ Stop AI
+          </button>
+        )}
         <button className="btn btn-ghost btn-small" aria-pressed={simpleView} onClick={() => setSimpleView(!simpleView)} title="A complete 2D view with the same functions">
           {simpleView ? "3D view" : "Simple view"}
         </button>
@@ -183,7 +210,7 @@ interface Command {
   run(): void;
 }
 
-/** Ctrl+K: search, open and jump (PRD 9.3). Asking the AI arrives with the engine. */
+/** Ctrl+K: search, open, jump, or ask the company (PRD 9.3). */
 function CommandPalette({ onClose }: { onClose(): void }) {
   const { snapshot, go, selectFloor, setSimpleView, simpleView, openAsk } = useStore();
   const [q, setQ] = useState("");

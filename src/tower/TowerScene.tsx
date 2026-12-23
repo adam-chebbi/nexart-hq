@@ -45,6 +45,8 @@ export interface TowerProps {
   /** Stepped into a floor: the office panel covers the right side. */
   inside: boolean;
   rising: boolean;
+  /** A floor that was just added rises in on its own (PRD D1). */
+  risen?: DepartmentId | null;
   light: boolean;
   reducedMotion: boolean;
   onSelect(id: DepartmentId): void;
@@ -94,7 +96,7 @@ function Ground({ light }: { light: boolean }) {
   );
 }
 
-function Building({ floors, states, selected, inside, rising, reducedMotion, onSelect, onStepIn }: TowerProps) {
+function Building({ floors, states, selected, inside, rising, risen = null, reducedMotion, onSelect, onStepIn }: TowerProps) {
   const group = useRef<THREE.Group>(null);
   const { camera, gl, invalidate } = useThree();
   const spin = useRef({ target: -0.35, current: -0.35, dragging: false, lastX: 0, moved: 0 });
@@ -155,7 +157,7 @@ function Building({ floors, states, selected, inside, rising, reducedMotion, onS
   useEffect(() => {
     born.current = performance.now();
     invalidate();
-  }, [rising, invalidate]);
+  }, [rising, risen, invalidate]);
 
   useEffect(() => invalidate(), [selected, inside, hover, states, invalidate]);
 
@@ -181,6 +183,7 @@ function Building({ floors, states, selected, inside, rising, reducedMotion, onS
 
     // The building rises floor by floor after onboarding (PRD 7.1 step 5).
     if (rising && !reducedMotion && performance.now() - born.current < count * 450 + 800) moving = true;
+    if (risen && !reducedMotion && performance.now() - born.current < 1300) moving = true;
 
     if (moving) invalidate();
   });
@@ -195,7 +198,7 @@ function Building({ floors, states, selected, inside, rising, reducedMotion, onS
           state={states[f.id] ?? "resting"}
           selected={selected === f.id}
           hovered={hover === f.id}
-          riseDelay={rising && !reducedMotion ? levelOf(i) * 0.45 : -1}
+          riseDelay={reducedMotion ? -1 : rising ? levelOf(i) * 0.45 : risen === f.id ? 0 : -1}
           born={born}
           onHover={(on) => setHover((h) => (on ? f.id : h === f.id ? null : h))}
           onClick={() => {

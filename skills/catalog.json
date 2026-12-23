@@ -1,0 +1,225 @@
+{
+  "format": 1,
+  "skills": [
+    {
+      "id": "cash-forecast",
+      "title": "Cash forecast",
+      "description": "Build a simple 8-week cash forecast from money in and money out.",
+      "department": "finance",
+      "version": "1.0.0",
+      "level": "text",
+      "author": "Nexart HQ",
+      "bytes": 682,
+      "sha256": "d90da2be58a07ac27f66c2d10871662b4734eefb3405af964fe328dd6fdbfe7c"
+    },
+    {
+      "id": "code-plan",
+      "title": "Technical plan",
+      "description": "Plan a small software change: steps, files, tests and risks, before writing code.",
+      "department": "engineering",
+      "version": "1.0.0",
+      "level": "text",
+      "author": "Nexart HQ",
+      "bytes": 500,
+      "sha256": "d0b285e73e8f1394125fb227d86048d093ae8cd9ccb1498cb2daff1fd1c97ee9"
+    },
+    {
+      "id": "complaint-handling",
+      "title": "Complaint handling",
+      "description": "Answer an unhappy customer calmly: acknowledge, ask for facts, propose a fair solution for the owner to approve.",
+      "department": "support",
+      "version": "1.0.0",
+      "level": "text",
+      "author": "Nexart HQ",
+      "bytes": 631,
+      "sha256": "d9740c92255e94422198c52fd0757987ec3c46d4016f958268c60a84e6fcefd4"
+    },
+    {
+      "id": "content-calendar",
+      "title": "Content calendar",
+      "description": "Plan four weeks of content around a few themes the business already has material for.",
+      "department": "marketing",
+      "version": "1.0.0",
+      "level": "text",
+      "author": "Nexart HQ",
+      "bytes": 601,
+      "sha256": "62dbf628588b27646f7c2dde1ea5e3edaf6ff1211683e88ef8a5ddd746b1b666"
+    },
+    {
+      "id": "contract-review",
+      "title": "Contract first read",
+      "description": "Read a contract and list what to check with a lawyer: obligations, money, duration, exit, risks.",
+      "department": "legal",
+      "version": "1.0.0",
+      "level": "text",
+      "author": "Nexart HQ",
+      "bytes": 543,
+      "sha256": "b5a1e629acef214199c8009589f04dbc60e34b692532a6f62e3df91f0c5c1d48"
+    },
+    {
+      "id": "customer-interview",
+      "title": "Customer interview guide",
+      "description": "Prepare a short interview that learns about real past behaviour, not opinions.",
+      "department": "product",
+      "version": "1.0.0",
+      "level": "text",
+      "author": "Nexart HQ",
+      "bytes": 490,
+      "sha256": "2f244ff775868172510a9426547f7543ae5b9a5b597aa938e208a24e8802c9c0"
+    },
+    {
+      "id": "daily-plan",
+      "title": "Daily plan and top three",
+      "description": "Turn goals, open approvals and deadlines into a short plan for today with exactly three priorities.",
+      "department": "ceo",
+      "version": "1.0.0",
+      "level": "text",
+      "author": "Nexart HQ",
+      "bytes": 966,
+      "sha256": "decf8fd32600ff4096c7c4aeac29d8304f74dd7a4aaf7377a8725234c89243c6"
+    },
+    {
+      "id": "decision-memo",
+      "title": "One-page decision memo",
+      "description": "Prepare a one-page memo for a big decision: options, risks, missing facts and a recommendation.",
+      "department": "ceo",
+      "version": "1.0.0",
+      "level": "text",
+      "author": "Nexart HQ",
+      "bytes": 965,
+      "sha256": "5613f2396b27bf8b213bcf43217029c43419c21891bc5bd4c23f9734d4461ca2"
+    },
+    {
+      "id": "follow-up-sequence",
+      "title": "Polite follow-ups",
+      "description": "Write a short sequence of follow-ups after an offer or a first message, with a clear opt-out.",
+      "department": "sales",
+      "version": "1.0.0",
+      "level": "text",
+      "author": "Nexart HQ",
+      "bytes": 596,
+      "sha256": "262ce59e48e3bbf79425a1d3ff93747ea6e182ba200cd72618757628466f85c3"
+    },
+    {
+      "id": "invoice-draft",
+      "title": "Invoice draft",
+      "description": "Prepare an invoice draft with the legal mentions to check, ready for the owner to send.",
+      "department": "finance",
+      "version": "1.0.0",
+      "level": "text",
+      "author": "Nexart HQ",
+      "bytes": 803,
+      "sha256": "b44772a2d1851cce3ee6baf435144fd9f6e1499129703121e8f875579ce5428d"
+    },
+    {
+      "id": "job-post",
+      "title": "Job post",
+      "description": "Write a fair, clear job post: mission, tasks, requirements, conditions.",
+      "department": "people",
+      "version": "1.0.0",
+      "level": "text",
+      "author": "Nexart HQ",
+      "bytes": 521,
+      "sha256": "a1c9467dcfdda52a7ae2c9bd07988d8658de6ddd05ba696f70ed14fe2d40d84b"
+    },
+    {
+      "id": "offer-proposal",
+      "title": "Offer and proposal",
+      "description": "Write a clear offer or proposal for a prospect: problem, solution, price, next step.",
+      "department": "sales",
+      "version": "1.0.0",
+      "level": "text",
+      "author": "Nexart HQ",
+      "bytes": 707,
+      "sha256": "96e8ec09a685d775d040efaa3207c5d4e55c167646eb4d6016fc1d792dc648c1"
+    },
+    {
+      "id": "pricing-calculator",
+      "title": "Price calculation",
+      "description": "Work out a selling price from costs, time and the margin the owner wants.",
+      "department": "finance",
+      "version": "1.0.0",
+      "level": "text",
+      "author": "Nexart HQ",
+      "bytes": 805,
+      "sha256": "fc5afe7e201c699721e9a885de06e3096c167eeef76fa27e7f504497aa7fb649"
+    },
+    {
+      "id": "process-sop",
+      "title": "Procedure (SOP)",
+      "description": "Write a step-by-step procedure that someone new can follow without asking.",
+      "department": "operations",
+      "version": "1.0.0",
+      "level": "text",
+      "author": "Nexart HQ",
+      "bytes": 496,
+      "sha256": "ac54571d09e8ef1a6f03596f868776c5afd9a68680831d29b598019f249ed815"
+    },
+    {
+      "id": "product-spec",
+      "title": "One-page product spec",
+      "description": "Describe a feature or product on one page: who, problem, the one job it does, what is out of scope.",
+      "department": "product",
+      "version": "1.0.0",
+      "level": "text",
+      "author": "Nexart HQ",
+      "bytes": 551,
+      "sha256": "613f1c04c616abd390771c169bddd7175b1b343e1f561af1af12dfa8447af1bc"
+    },
+    {
+      "id": "project-kickoff",
+      "title": "Project kickoff",
+      "description": "Start a client project with a clear scope, plan and update rhythm.",
+      "department": "delivery",
+      "version": "1.0.0",
+      "level": "text",
+      "author": "Nexart HQ",
+      "bytes": 458,
+      "sha256": "2c4fe0c3ca8781dbbfadc20150326207b2d2aa78cff619074da05e158b0d870f"
+    },
+    {
+      "id": "reply-templates",
+      "title": "Customer reply templates",
+      "description": "Prepare warm, short reply templates for the questions customers ask most.",
+      "department": "support",
+      "version": "1.0.0",
+      "level": "text",
+      "author": "Nexart HQ",
+      "bytes": 586,
+      "sha256": "a381932f0f2184986e82f846184b63ad00bd1b7d665246daba99e83d773102c8"
+    },
+    {
+      "id": "social-post-pack",
+      "title": "Social post pack",
+      "description": "Write one post and adapt it for several networks: length, tone, hashtags and image size.",
+      "department": "marketing",
+      "version": "1.0.0",
+      "level": "text",
+      "author": "Nexart HQ",
+      "bytes": 766,
+      "sha256": "4bf98a25b77011ac36a01645d05f0c0f4cb3e93962a822c5b20fd94cdbfc316b"
+    },
+    {
+      "id": "supplier-order",
+      "title": "Supplier order list",
+      "description": "Prepare a supplier order from stock levels and usual consumption.",
+      "department": "operations",
+      "version": "1.0.0",
+      "level": "text",
+      "author": "Nexart HQ",
+      "bytes": 613,
+      "sha256": "fd9e9172437ffaa7377715d284918426c76f1685ff7bb22258e9dcd0574bc522"
+    },
+    {
+      "id": "weekly-report",
+      "title": "Weekly report",
+      "description": "Summarise the week across floors: done, waiting, blocked, and the plan for next week.",
+      "department": "ceo",
+      "version": "1.0.0",
+      "level": "text",
+      "author": "Nexart HQ",
+      "bytes": 631,
+      "sha256": "043bdb027729cfbefda9ee055866c5081c0a9ac6d315b952089044033dd83f13"
+    }
+  ]
+}

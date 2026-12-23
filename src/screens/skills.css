@@ -1,0 +1,134 @@
+.skills-grid {
+  list-style: none;
+  margin: 16px 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 12px;
+}
+.skill {
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.skill.on {
+  border-color: color-mix(in srgb, var(--done) 45%, var(--line));
+}
+.skill p {
+  margin: 0;
+}
+.skill-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.skill-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+.skill-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+}
+.skill-preview {
+  margin-top: 8px;
+  padding: 12px;
+  border-top: 1px solid var(--line);
+  max-height: 320px;
+  overflow: auto;
+  font-size: 13px;
+}
+.pill {
+  font-size: 11px;
+  padding: 2px 8px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  color: var(--muted);
+  white-space: nowrap;
+}
+.ok-pill {
+  border-color: var(--done);
+  color: var(--done);
+}
+.usage-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 12px;
+  margin: 16px 0;
+}
+.tile {
+  padding: 14px 16px;
+}
+.tile .num {
+  font-size: 26px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.tile p {
+  margin: 4px 0 0;
+}
+.meter {
+  height: 8px;
+  border-radius: 4px;
+  background: var(--raised);
+  overflow: hidden;
+  margin-top: 8px;
+}
+.meter > span {
+  display: block;
+  height: 100%;
+  background: var(--sunrise);
+}
+.usage-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-bottom: 16px;
+}
+.usage-table th,
+.usage-table td {
+  text-align: left;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--line);
+  font-variant-numeric: tabular-nums;
+}
+.usage-table td.n,
+.usage-table th.n {
+  text-align: right;
+}
+.usage-how {
+  max-width: 720px;
+}
+.saver-levels {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 8px;
+  margin: 12px 0;
+}
+.saver-level {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+.saver-level.on {
+  border-color: var(--sunrise);
+  background: var(--sunrise-soft);
+}
+.budget-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-top: 10px;
+}
+.budget-row input {
+  width: 140px;
+}

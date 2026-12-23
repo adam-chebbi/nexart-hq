@@ -3,6 +3,9 @@ import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import { fileURLToPath } from "node:url";
 import process from "node:process";
+import { readFileSync } from "node:fs";
+
+const pkg = JSON.parse(readFileSync(new URL("./package.json", import.meta.url), "utf8")) as { version: string };
 
 const host = process.env.TAURI_DEV_HOST;
 // The logo and brand files live in ../brand and are imported from there,
@@ -11,6 +14,7 @@ const brandDir = fileURLToPath(new URL("../brand", import.meta.url));
 
 export default defineConfig(() => ({
   plugins: [react()],
+  define: { __APP_VERSION__: JSON.stringify(pkg.version) },
   resolve: {
     alias: { "@brand": brandDir },
   },

@@ -1,81 +1,117 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { backend, type ChatReply } from "../backend";
 import { DEPARTMENTS } from "../domain/departments";
-import { draftTitle, routeRequest, systemPrompt } from "../domain/prompts";
+import { draftTitle, estimateTokens, handoffNote, matchSkill, routeAll, systemPrompt } from "../domain/prompts";
 import { allowedUnderFreeOnly, providerInfo } from "../domain/providers";
-import type { DepartmentId } from "../domain/types";
-import { floors, useStore } from "../store";
+import type { CatalogSkill, DepartmentId } from "../domain/types";
+import { floors, skillsFor, useStore } from "../store";
 import { Markdown } from "../ui/Markdown";
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-/** "Ask your company": one request, prepared by the right floor, approved by the owner. */
+interface Step {
+  dept: DepartmentId;
+  skill: string | null;
+  reply: ChatReply;
+}
+
+/**
+ * "Ask your company": one request, prepared by the right floor (or a short
+ * chain of floors with handoffs), approved by the owner.
+ */
 export function AskPanel() {
-  const { snapshot, ai, ask, openAsk, addDraft, go } = useStore();
+  const { snapshot, ai, ask, openAsk, addDraft, go, stopAi } = useStore();
   const open = useMemo(() => floors(snapshot).filter((f) => f.id !== "board"), [snapshot]);
   const [text, setText] = useState(ask?.text ?? "");
-  const [chosen, setChosen] = useState<DepartmentId | null>(ask?.departmentId ?? null);
-  const [busy, setBusy] = useState(false);
-  const [reply, setReply] = useState<ChatReply | null>(null);
+  const [chosen, setChosen] = useState<DepartmentId | "auto">(ask?.departmentId ?? "auto");
+  const [busy, setBusy] = useState<DepartmentId | null>(null);
+  const [steps, setSteps] = useState<Step[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [catalog, setCatalog] = useState<CatalogSkill[]>([]);
   const input = useRef<HTMLTextAreaElement>(null);
 
-  // Until the user picks a floor, follow the words they type (no AI needed).
-  const dept = chosen ?? routeRequest(text, open.map((f) => f.id));
-  const floor = open.find((f) => f.id === dept) ?? open[0];
-
-  useEffect(() => input.current?.focus(), []);
+  useEffect(() => {
+    input.current?.focus();
+    backend.skillsCatalog().then(setCatalog, () => setCatalog([]));
+  }, []);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && openAsk(null);
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [openAsk]);
 
-  if (!snapshot || !floor) return null;
+  const ids = open.map((f) => f.id);
+  // Until the user picks a floor, follow the words they type (no AI needed).
+  const plan: DepartmentId[] = chosen === "auto" ? routeAll(text, ids) : [chosen];
+  const first = open.find((f) => f.id === plan[0]) ?? open[0];
+  const skillHint = first ? matchSkill(text, skillsFor(snapshot, first.id)) : null;
+
+  if (!snapshot || !first) return null;
   const close = () => openAsk(null);
 
   const provider = ai?.provider ? providerInfo(ai.provider) : null;
-  const ready = !!(provider && ai?.model && ai.keys[provider.id]);
+  const ready = !!(provider && ai?.model && ai.keys[provider.id]) && !ai?.stopped;
   const isFree = ready && allowedUnderFreeOnly(provider!.id, { id: ai!.model!, name: "", free: ai!.model!.endsWith(":free"), contextLength: null });
 
-  const send = async () => {
+  const send = async (fresh = false) => {
     if (!ready || !text.trim()) return;
-    setBusy(true);
     setError(null);
-    setReply(null);
-    useStore.setState({ working: floor.id });
+    setSteps([]);
+    const done: Step[] = [];
+    let previous: { name: string; text: string } | null = null;
     try {
-      setReply(
-        await backend.aiChat(
-          { provider: provider!.id, model: ai!.model!, system: systemPrompt(snapshot.brief, floor), messages: [{ role: "user", content: text.trim() }] },
-          floor.id,
-        ),
-      );
-      // The call was logged by the core; refresh so the floor's log shows it.
-      useStore.setState({ snapshot: (await backend.load()) ?? snapshot });
+      for (const id of plan) {
+        const floor = open.find((f) => f.id === id);
+        if (!floor) continue;
+        setBusy(id);
+        useStore.setState({ working: id });
+        const skills = skillsFor(snapshot, id);
+        const match = matchSkill(text, skills);
+        const body = match ? await backend.skillRead(match.id).catch(() => null) : null;
+        const handoff = previous ? handoffNote(previous.name, previous.text) : null;
+        const system = systemPrompt(snapshot.brief, floor, { skills, active: match && body ? { title: match.title, body } : null, handoff });
+        // Without the saver: every skill in full and the whole previous answer.
+        const allSkills = skills.reduce((n, k) => n + (catalog.find((c) => c.id === k.id)?.bytes ?? 0), 0);
+        const baseline =
+          estimateTokens(systemPrompt(snapshot.brief, floor, { handoff: previous?.text ?? null })) + Math.ceil(allSkills / 4) + estimateTokens(text);
+        const reply = await backend.aiChat(
+          { provider: provider!.id, model: ai!.model!, system, messages: [{ role: "user", content: text.trim() }] },
+          id,
+          baseline,
+          fresh,
+        );
+        done.push({ dept: id, skill: match?.title ?? null, reply });
+        setSteps([...done]);
+        previous = { name: floor.name, text: reply.text };
+      }
     } catch (e) {
       setError(message(e));
     } finally {
-      setBusy(false);
+      setBusy(null);
       useStore.setState({ working: null });
+      // The calls were logged by the core; refresh so the floor logs show them.
+      const latest = await backend.load().catch(() => null);
+      if (latest) useStore.setState({ snapshot: latest });
     }
   };
 
   const keep = async () => {
-    if (!reply) return;
-    await addDraft({
-      departmentId: floor.id,
-      title: draftTitle(text, reply.text),
-      reason: `You asked: "${text.trim().slice(0, 140)}"`,
-      affects: "Only you, until you approve it and use it.",
-      content: reply.text,
-      canUndo: true,
-      source: { provider: providerInfo(reply.provider).name, model: reply.model, inputTokens: reply.inputTokens, outputTokens: reply.outputTokens },
-    });
+    for (const s of steps) {
+      await addDraft({
+        departmentId: s.dept,
+        title: draftTitle(text, s.reply.text),
+        reason: `You asked: "${text.trim().slice(0, 140)}"${s.skill ? ` · skill: ${s.skill}` : ""}`,
+        affects: "Only you, until you approve it and use it.",
+        content: s.reply.text,
+        canUndo: true,
+        source: { provider: providerInfo(s.reply.provider).name, model: s.reply.model, inputTokens: s.reply.inputTokens, outputTokens: s.reply.outputTokens },
+      });
+    }
     close();
   };
 
-  const tokens = reply && reply.inputTokens != null && reply.outputTokens != null ? `${(reply.inputTokens + reply.outputTokens).toLocaleString()} tokens` : "tokens not reported";
+  const tokens = (r: ChatReply) =>
+    r.cached ? "saved copy, 0 tokens" : r.inputTokens != null && r.outputTokens != null ? `${(r.inputTokens + r.outputTokens).toLocaleString()} tokens` : "tokens not reported";
 
   return (
     <div className="palette-backdrop" onMouseDown={close}>
@@ -102,7 +138,8 @@ export function AskPanel() {
         <div className="ask-meta">
           <label className="small">
             Floor{" "}
-            <select value={floor.id} onChange={(e) => setChosen(e.target.value as DepartmentId)}>
+            <select value={chosen} onChange={(e) => setChosen(e.target.value as DepartmentId | "auto")}>
+              <option value="auto">Choose for me</option>
               {open.map((f) => (
                 <option key={f.id} value={f.id}>
                   {f.name} · {f.lead}
@@ -114,6 +151,8 @@ export function AskPanel() {
             <span className="small muted">
               Uses {provider!.name} · <code>{ai!.model}</code> {isFree && <span className="free-badge">Free</span>}
             </span>
+          ) : ai?.stopped ? (
+            <span className="small">AI work is stopped. Resume it from the top bar.</span>
           ) : (
             <span className="small">
               No AI connected.{" "}
@@ -128,13 +167,34 @@ export function AskPanel() {
               </button>
             </span>
           )}
-          <button className="btn btn-primary" disabled={!ready || busy || !text.trim()} onClick={() => void send()}>
-            {busy ? `${DEPARTMENTS[floor.id].lead} is working…` : "Prepare it"}
-          </button>
+          {busy ? (
+            <button className="btn btn-danger" onClick={() => void stopAi()} title="Stop all AI work (Ctrl+Shift+S)">
+              Stop
+            </button>
+          ) : (
+            <button className="btn btn-primary" disabled={!ready || !text.trim()} onClick={() => void send()}>
+              Prepare it
+            </button>
+          )}
         </div>
-        {ready && !reply && !busy && (
+
+        {text.trim() && !steps.length && (
+          <p className="muted small ask-plan">
+            {plan.length > 1 ? (
+              <>
+                Plan: {plan.map((d) => DEPARTMENTS[d].name).join(" → ")}. Each floor passes a short note to the next.
+              </>
+            ) : (
+              <>Goes to {DEPARTMENTS[first.id].name}.</>
+            )}
+            {skillHint && <> Skill: {skillHint.title}.</>}
+          </p>
+        )}
+        {busy && <p className="small ask-plan">{DEPARTMENTS[busy].lead} is working…</p>}
+        {ready && !steps.length && !busy && (
           <p className="muted small ask-privacy">
-            Sends the Company Brief, the {floor.name} charter and your request to {provider!.name}. Nothing is published or sent anywhere else.
+            Sends the Company Brief, the floor charter, a one-line list of its skills (the full text of only the matching one) and your request to {provider!.name}.
+            Nothing is published or sent anywhere else.
           </p>
         )}
 
@@ -144,23 +204,28 @@ export function AskPanel() {
           </p>
         )}
 
-        {reply && (
-          <div className="ask-reply">
-            <Markdown className="approval-content" text={reply.text} />
+        {steps.map((s) => (
+          <div className="ask-reply" key={s.dept}>
+            {steps.length > 1 && <h3 className="ask-step">{DEPARTMENTS[s.dept].name}</h3>}
+            <Markdown className="approval-content" text={s.reply.text} />
             <p className="muted small">
-              Prepared by {DEPARTMENTS[floor.id].lead} with {providerInfo(reply.provider).name} · {reply.model} · {tokens} · the request left this computer
+              Prepared by {DEPARTMENTS[s.dept].lead}
+              {s.skill && <> with the skill “{s.skill}”</>} · {providerInfo(s.reply.provider).name} · {s.reply.model} · {tokens(s.reply)}
+              {s.reply.cached ? " · nothing left this computer" : " · the request left this computer"}
             </p>
-            <div className="approval-actions">
-              <button className="btn btn-primary" onClick={() => void keep()}>
-                Put it on the Approvals desk
-              </button>
-              <button className="btn" onClick={() => void send()} disabled={busy}>
-                Try again
-              </button>
-              <button className="btn btn-ghost" onClick={close}>
-                Discard
-              </button>
-            </div>
+          </div>
+        ))}
+        {steps.length > 0 && !busy && (
+          <div className="approval-actions">
+            <button className="btn btn-primary" onClick={() => void keep()}>
+              Put {steps.length > 1 ? `all ${steps.length}` : "it"} on the Approvals desk
+            </button>
+            <button className="btn" onClick={() => void send(true)} title="Ask the provider again instead of using the saved copy">
+              Try again
+            </button>
+            <button className="btn btn-ghost" onClick={close}>
+              Discard
+            </button>
           </div>
         )}
       </div>

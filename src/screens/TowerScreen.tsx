@@ -1,7 +1,8 @@
 import { Suspense, lazy, useEffect, useMemo, useState } from "react";
-import { DEPARTMENTS } from "../domain/departments";
+import { backend } from "../backend";
+import { DEPARTMENTS, FLOOR_ORDER, buildDepartment } from "../domain/departments";
 import type { Department, DepartmentId } from "../domain/types";
-import { agentState, approvalsFor, floors as floorsOf, useStore, waiting, type AgentState } from "../store";
+import { agentState, approvalsFor, floors as floorsOf, skillsFor, useStore, waiting, type AgentState } from "../store";
 import { useTheme } from "../ui/brand";
 import { ApprovalCard } from "./Approvals";
 
@@ -28,7 +29,7 @@ function useReducedMotion() {
 }
 
 export function TowerScreen() {
-  const { snapshot, floor, inside, simpleView, justOpened, selectFloor, stepOut, working } = useStore();
+  const { snapshot, floor, inside, simpleView, justOpened, selectFloor, stepOut, working, risen } = useStore();
   const theme = useTheme();
   const reducedMotion = useReducedMotion();
   const list = floorsOf(snapshot);
@@ -45,6 +46,13 @@ export function TowerScreen() {
 
   const current = list.find((f) => f.id === floor) ?? null;
 
+  // A new floor rises once; afterwards it simply stands.
+  useEffect(() => {
+    if (!risen) return;
+    const t = setTimeout(() => useStore.setState({ risen: null }), 1600);
+    return () => clearTimeout(t);
+  }, [risen]);
+
   return (
     <div className="tower">
       <div className="tower-stage">
@@ -58,6 +66,7 @@ export function TowerScreen() {
               selected={floor}
               inside={inside}
               rising={justOpened}
+              risen={risen}
               light={theme === "light"}
               reducedMotion={reducedMotion}
               onSelect={(id) => selectFloor(id)}
@@ -69,6 +78,7 @@ export function TowerScreen() {
           </Suspense>
         )}
         {justOpened && !simpleView && <MovingIn floors={list} reducedMotion={reducedMotion} />}
+        {risen && !justOpened && <NewFloorCaption id={risen} />}
         {inside && current && <Office dept={current} state={states[current.id]} onClose={stepOut} />}
       </div>
       <FloorRail floors={list} states={states} selected={floor} />
@@ -123,10 +133,53 @@ function FloorRail({ floors, states, selected }: { floors: Department[]; states:
           );
         })}
       </ol>
-      <button className="rail-add" disabled title="Adding floors comes in the next build">
+      <AddFloor />
+    </nav>
+  );
+}
+
+function NewFloorCaption({ id }: { id: DepartmentId }) {
+  const { snapshot } = useStore();
+  const n = skillsFor(snapshot, id).length;
+  return (
+    <div className="moving-in title" role="status">
+      {DEPARTMENTS[id].name} is moving in{n ? ` with ${n} ${n === 1 ? "skill" : "skills"}` : ""}.
+    </div>
+  );
+}
+
+/** PRD D1: open a floor the company did not start with. */
+function AddFloor() {
+  const { snapshot, addFloor } = useStore();
+  const [open, setOpen] = useState(false);
+  if (!snapshot) return null;
+  const have = new Set(snapshot.state.departments.map((d) => d.id));
+  const missing = FLOOR_ORDER.filter((id) => !have.has(id));
+  if (!missing.length) return null;
+  return (
+    <div className="rail-add-wrap">
+      <button className="rail-add" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
         + Floor
       </button>
-    </nav>
+      {open && (
+        <ul className="rail-menu" role="menu" aria-label="Open a floor">
+          {missing.map((id) => (
+            <li key={id}>
+              <button
+                role="menuitem"
+                title={DEPARTMENTS[id].mission}
+                onClick={() => {
+                  setOpen(false);
+                  void addFloor(buildDepartment(id, snapshot.state.profile));
+                }}
+              >
+                + {DEPARTMENTS[id].short}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }
 
@@ -156,7 +209,7 @@ function SimpleTower({ floors, states, selected, onSelect }: { floors: Departmen
 
 /** Inside a floor: the agent, what it is doing, why, and the work on its desk (T6). */
 function Office({ dept, state, onClose }: { dept: Department; state: AgentState; onClose(): void }) {
-  const { snapshot, openAsk } = useStore();
+  const { snapshot, openAsk, apply } = useStore();
   const spec = DEPARTMENTS[dept.id];
   const items = approvalsFor(snapshot, dept.id);
   const open = items.filter((a) => a.status === "waiting");
@@ -209,6 +262,19 @@ function Office({ dept, state, onClose }: { dept: Department; state: AgentState;
         )}
         {open.length === 0 && done.length === 0 && dept.id !== "board" && <p className="muted">Nothing on this desk yet.</p>}
 
+        {dept.id !== "board" && skillsFor(snapshot, dept.id).length > 0 && (
+          <section>
+            <h3 className="section-h">Skills</h3>
+            <ul className="plain small">
+              {skillsFor(snapshot, dept.id).map((k) => (
+                <li key={k.id} title={k.description}>
+                  • {k.title}
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+
         <section>
           <h3 className="section-h">Log</h3>
           <ul className="plain small muted">
@@ -219,6 +285,19 @@ function Office({ dept, state, onClose }: { dept: Department; state: AgentState;
             ))}
           </ul>
         </section>
+        {dept.id !== "board" && dept.id !== "ceo" && (
+          <button
+            className="btn btn-ghost btn-small"
+            onClick={() => {
+              if (window.confirm(`Close the ${dept.name} floor? Its folder and approved work stay on disk, and you can open it again.`)) {
+                onClose();
+                void apply(() => backend.removeFloor(dept.id));
+              }
+            }}
+          >
+            Close this floor
+          </button>
+        )}
       </div>
     </aside>
   );

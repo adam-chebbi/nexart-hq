@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, HashSet};
 use std::fs;
-use std::path::PathBuf;
+use std::path::Path;
 use std::sync::Mutex;
 use std::time::Duration;
 
@@ -76,6 +76,12 @@ pub struct Settings {
     /// Addresses for providers whose address the user chooses.
     #[serde(default)]
     pub urls: BTreeMap<String, String>,
+    /// Token Saver level (PRD 13.4).
+    #[serde(default)]
+    pub saver: crate::saver::Level,
+    /// Most tokens allowed in any 30 days; none means no limit (PRD K2).
+    #[serde(default)]
+    pub budget: Option<i64>,
 }
 
 fn yes() -> bool {
@@ -84,7 +90,7 @@ fn yes() -> bool {
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { free_only: true, provider: None, model: None, urls: BTreeMap::new() }
+        Self { free_only: true, provider: None, model: None, urls: BTreeMap::new(), saver: Default::default(), budget: None }
     }
 }
 
@@ -95,6 +101,8 @@ pub struct Status {
     #[serde(flatten)]
     pub settings: Settings,
     pub keys: BTreeMap<String, bool>,
+    /// True after the emergency stop, until the user resumes.
+    pub stopped: bool,
 }
 
 #[derive(Serialize, Clone)]
@@ -107,7 +115,7 @@ pub struct ModelInfo {
     pub context_length: Option<i64>,
 }
 
-#[derive(Deserialize, Clone)]
+#[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct ChatMessage {
     pub role: String,
     pub content: String,
@@ -120,9 +128,12 @@ pub struct ChatRequest {
     pub model: String,
     pub system: String,
     pub messages: Vec<ChatMessage>,
+    /// Set by the core from the saver level, never by the interface.
+    #[serde(skip)]
+    pub max_tokens: u32,
 }
 
-#[derive(Serialize, Clone)]
+#[derive(Serialize, Deserialize, Clone, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct ChatReply {
     pub text: String,
@@ -131,6 +142,9 @@ pub struct ChatReply {
     pub model: String,
     pub input_tokens: Option<i64>,
     pub output_tokens: Option<i64>,
+    /// True when the answer came from the company's response cache (no tokens spent).
+    #[serde(default)]
+    pub cached: bool,
 }
 
 /// Remembers which OpenRouter models were listed as $0, so "Free only" can
@@ -138,6 +152,9 @@ pub struct ChatReply {
 pub struct AiState {
     pub free_models: Mutex<HashSet<String>>,
     pub http: reqwest::Client,
+    /// Requests in flight, so the emergency stop can cancel them (PRD X4).
+    pub running: Mutex<Vec<tokio::task::AbortHandle>>,
+    pub stopped: std::sync::atomic::AtomicBool,
 }
 
 impl AiState {
@@ -147,20 +164,20 @@ impl AiState {
             .user_agent("NexartHQ/0.1")
             .build()
             .expect("HTTP client");
-        Self { free_models: Mutex::new(HashSet::new()), http }
+        Self { free_models: Mutex::new(HashSet::new()), http, running: Mutex::new(Vec::new()), stopped: Default::default() }
     }
 }
 
 // ---------- settings and keys ----------
 
-pub fn load_settings(dir: &PathBuf) -> Settings {
+pub fn load_settings(dir: &Path) -> Settings {
     fs::read_to_string(dir.join(SETTINGS_FILE))
         .ok()
         .and_then(|t| serde_json::from_str(&t).ok())
         .unwrap_or_default()
 }
 
-pub fn save_settings(dir: &PathBuf, s: &Settings) -> Result<(), String> {
+pub fn save_settings(dir: &Path, s: &Settings) -> Result<(), String> {
     for (id, url) in &s.urls {
         if !url.is_empty() {
             check_url(id, url)?;
@@ -198,12 +215,12 @@ fn get_key(provider_id: &str) -> Result<Option<String>, String> {
     }
 }
 
-pub fn status(dir: &PathBuf) -> Status {
+pub fn status(dir: &Path) -> Status {
     let keys = PROVIDERS
         .iter()
         .map(|p| (p.id.to_string(), matches!(get_key(p.id), Ok(Some(_)))))
         .collect();
-    Status { settings: load_settings(dir), keys }
+    Status { settings: load_settings(dir), keys, stopped: false }
 }
 
 /// Plain HTTP would send the key unencrypted, so it is allowed only to this computer.
@@ -249,7 +266,7 @@ pub fn free_only_allows(p: &Provider, model: &str, known_free: &HashSet<String>)
 
 // ---------- model lists ----------
 
-pub async fn list_models(state: &AiState, dir: &PathBuf, provider_id: &str) -> Result<Vec<ModelInfo>, String> {
+pub async fn list_models(state: &AiState, dir: &Path, provider_id: &str) -> Result<Vec<ModelInfo>, String> {
     let p = provider(provider_id)?;
     let settings = load_settings(dir);
     let key = require_key(p)?;
@@ -302,10 +319,10 @@ pub fn parse_compat_models(provider_id: &str, body: &Value) -> Vec<ModelInfo> {
                 return None;
             }
             // OpenRouter says what each model outputs; skip ones that cannot write text.
-            if let Some(out) = m.pointer("/architecture/output_modalities").and_then(Value::as_array) {
-                if !out.iter().any(|v| v.as_str() == Some("text")) {
-                    return None;
-                }
+            if let Some(out) = m.pointer("/architecture/output_modalities").and_then(Value::as_array)
+                && !out.iter().any(|v| v.as_str() == Some("text"))
+            {
+                return None;
             }
             let pricing = m.get("pricing");
             // Only OpenRouter publishes per-model prices we can trust for the badge.
@@ -346,7 +363,7 @@ async fn compat_models(state: &AiState, p: &Provider, base: &str, key: &str) -> 
 
 // ---------- chat ----------
 
-pub async fn chat(state: &AiState, dir: &PathBuf, req: ChatRequest) -> Result<ChatReply, String> {
+pub async fn chat(state: &AiState, dir: &Path, req: ChatRequest) -> Result<ChatReply, String> {
     let p = provider(&req.provider)?;
     let settings = load_settings(dir);
     if settings.free_only {
@@ -379,7 +396,7 @@ async fn anthropic_chat(key: &str, req: ChatRequest) -> Result<ChatReply, String
         .collect();
     // Server-side fallback: if the model declines, the API retries on a
     // fallback model inside the same call.
-    let params = MessageCreateParams::new(req.model.as_str(), messages, 16000)
+    let params = MessageCreateParams::new(req.model.as_str(), messages, req.max_tokens.max(1024) as i64)
         .system(req.system.as_str())
         .add_beta("server-side-fallback-2026-07-01")
         .fallbacks(BetaFallbacksParam::Default);
@@ -394,6 +411,7 @@ async fn anthropic_chat(key: &str, req: ChatRequest) -> Result<ChatReply, String
         model: message.model.to_string(),
         input_tokens: Some(message.usage.input_tokens),
         output_tokens: Some(message.usage.output_tokens),
+        cached: false,
     })
 }
 
@@ -407,7 +425,7 @@ async fn compat_chat(state: &AiState, p: &Provider, base: &str, key: &str, req: 
         .http
         .post(format!("{base}/chat/completions"))
         .bearer_auth(key)
-        .json(&json!({ "model": req.model, "messages": messages }));
+        .json(&json!({ "model": req.model, "messages": messages, "max_tokens": req.max_tokens.max(1024) }));
     if p.id == "openrouter" {
         request = request.header("X-Title", "Nexart HQ");
     }
@@ -431,6 +449,7 @@ async fn compat_chat(state: &AiState, p: &Provider, base: &str, key: &str, req: 
         model: body.get("model").and_then(Value::as_str).unwrap_or(&req.model).to_string(),
         input_tokens: body.pointer("/usage/prompt_tokens").and_then(Value::as_i64),
         output_tokens: body.pointer("/usage/completion_tokens").and_then(Value::as_i64),
+        cached: false,
     })
 }
 

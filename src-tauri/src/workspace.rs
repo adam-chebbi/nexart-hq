@@ -26,6 +26,10 @@ const STATE_FILE: &str = "state.json";
 const EVENTS_FILE: &str = "events.jsonl";
 /// How many recent events a snapshot carries to the interface.
 const SNAPSHOT_EVENTS: usize = 300;
+const BACKUP_DIR: &str = "backups";
+/// One backup per day is kept, for this many days (PRD X8).
+const BACKUPS_KEPT: usize = 14;
+const DAY_MS: u64 = 24 * 60 * 60 * 1000;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -83,6 +87,9 @@ pub struct State {
     pub profile: Value,
     pub departments: Vec<Department>,
     pub approvals: Vec<Approval>,
+    /// Skills installed in this company's skills/ folder (PRD 12).
+    #[serde(default)]
+    pub skills: Vec<crate::skills::InstalledSkill>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -169,6 +176,10 @@ impl Workspace {
         &self.root
     }
 
+    pub fn data_dir(&self) -> PathBuf {
+        self.root.join(DATA_DIR)
+    }
+
     fn data(&self, file: &str) -> PathBuf {
         self.root.join(DATA_DIR).join(file)
     }
@@ -234,7 +245,7 @@ impl Workspace {
             ws.append_event("approval_requested", Some(&a.department_id), &format!("{} is ready to check", a.title))?;
         }
 
-        ws.save_state(&State { profile: input.profile, departments: input.departments, approvals })?;
+        ws.save_state(&State { profile: input.profile, departments: input.departments, approvals, skills: vec![] })?;
         Ok(ws)
     }
 
@@ -245,15 +256,109 @@ impl Workspace {
 
     /// Write to a temporary file, then rename, so a crash never leaves a
     /// half-written state file (PRD 17: a crash loses no approved work).
-    fn save_state(&self, state: &State) -> Result<(), String> {
+    pub fn save_state(&self, state: &State) -> Result<(), String> {
         let path = self.data(STATE_FILE);
+        self.backup_today();
         let tmp = path.with_extension("json.tmp");
         let text = serde_json::to_string_pretty(state).map_err(err)?;
         write(&tmp, &text)?;
         fs::rename(&tmp, &path).map_err(err)
     }
 
-    fn append_event(&self, kind: &str, department_id: Option<&str>, summary: &str) -> Result<(), String> {
+    /// Before the first change of each day, the current state and event log
+    /// are copied to .nexart/backups/<day>/. Old days are pruned.
+    fn backup_today(&self) {
+        let day = now_ms() / DAY_MS;
+        let dir = self.data_dir().join(BACKUP_DIR).join(day.to_string());
+        if dir.exists() || !self.data(STATE_FILE).exists() {
+            return;
+        }
+        if fs::create_dir_all(&dir).is_err() {
+            return;
+        }
+        let _ = fs::copy(self.data(STATE_FILE), dir.join(STATE_FILE));
+        let _ = fs::copy(self.data(EVENTS_FILE), dir.join(EVENTS_FILE));
+        let _ = fs::copy(self.root.join("company.md"), dir.join("company.md"));
+        let mut days = self.backups();
+        while days.len() > BACKUPS_KEPT {
+            let old = days.remove(0);
+            let _ = fs::remove_dir_all(self.data_dir().join(BACKUP_DIR).join(old.to_string()));
+        }
+    }
+
+    /// Backup days, oldest first (days since 1970).
+    pub fn backups(&self) -> Vec<u64> {
+        let mut days: Vec<u64> = fs::read_dir(self.data_dir().join(BACKUP_DIR))
+            .map(|r| r.flatten().filter_map(|e| e.file_name().to_str()?.parse().ok()).collect())
+            .unwrap_or_default();
+        days.sort_unstable();
+        days
+    }
+
+    /// Puts a backup back. The state and log as they are now are kept first
+    /// in .nexart/backups/before-restore-<time>/, so a restore can be undone.
+    pub fn restore(&self, day: u64) -> Result<(), String> {
+        let src = self.data_dir().join(BACKUP_DIR).join(day.to_string());
+        if !src.join(STATE_FILE).is_file() {
+            return Err("That backup is not there any more.".into());
+        }
+        let keep = self.data_dir().join(BACKUP_DIR).join(format!("before-restore-{}", now_ms()));
+        fs::create_dir_all(&keep).map_err(err)?;
+        for f in [STATE_FILE, EVENTS_FILE] {
+            if self.data(f).exists() {
+                fs::copy(self.data(f), keep.join(f)).map_err(err)?;
+            }
+        }
+        // Check it parses before replacing anything.
+        let text = fs::read_to_string(src.join(STATE_FILE)).map_err(err)?;
+        let _: State = serde_json::from_str(&text).map_err(|e| format!("That backup is damaged: {e}"))?;
+        let tmp = self.data(STATE_FILE).with_extension("json.tmp");
+        write(&tmp, &text)?;
+        fs::rename(&tmp, self.data(STATE_FILE)).map_err(err)?;
+        if src.join(EVENTS_FILE).is_file() {
+            fs::copy(src.join(EVENTS_FILE), self.data(EVENTS_FILE)).map_err(err)?;
+        }
+        self.append_event("restored", None, "A backup was put back")
+    }
+
+    /// Opens a new floor (PRD D1). Its folder and charter are written first.
+    pub fn add_department(&self, dept: Department) -> Result<(), String> {
+        let mut state = self.load_state()?;
+        if state.departments.iter().any(|d| d.id == dept.id) {
+            return Err(format!("{} is already open.", dept.name));
+        }
+        if !dept.id.chars().all(|c| c.is_ascii_lowercase() || c == '-') || dept.id.is_empty() {
+            return Err("Not a valid floor id.".into());
+        }
+        let dir = self.root.join("departments").join(&dept.id);
+        fs::create_dir_all(dir.join("work")).map_err(err)?;
+        if !dir.join("charter.md").exists() {
+            write(&dir.join("charter.md"), &dept.charter)?;
+        }
+        let (id, name) = (dept.id.clone(), dept.name.clone());
+        state.departments.push(dept);
+        self.save_state(&state)?;
+        self.append_event("department_created", Some(&id), &format!("{name} moved in"))
+    }
+
+    /// Closes a floor in the app. Its folder and approved work stay on disk.
+    pub fn remove_department(&self, id: &str) -> Result<(), String> {
+        if id == "board" || id == "ceo" {
+            return Err("The Board and the CEO floor stay open.".into());
+        }
+        let mut state = self.load_state()?;
+        let Some(pos) = state.departments.iter().position(|d| d.id == id) else {
+            return Err(format!("There is no {id} floor."));
+        };
+        if state.approvals.iter().any(|a| a.department_id == id && a.status == ApprovalStatus::Waiting) {
+            return Err("This floor still has drafts waiting on the Approvals desk. Decide them first.".into());
+        }
+        let dept = state.departments.remove(pos);
+        self.save_state(&state)?;
+        self.append_event("department_closed", Some(id), &format!("{} moved out; its files stay in the folder", dept.name))
+    }
+
+    pub fn append_event(&self, kind: &str, department_id: Option<&str>, summary: &str) -> Result<(), String> {
         let event = Event {
             id: new_id("evt", 0),
             at: now_ms(),
@@ -326,6 +431,9 @@ impl Workspace {
     /// Records one AI call with its tokens (PRD K1). Written by the core, not the interface.
     pub fn log_ai_call(&self, department_id: Option<&str>, provider: &str, model: &str, tokens: Option<i64>) -> Result<(), String> {
         let used = tokens.map(|t| format!("{t} tokens")).unwrap_or_else(|| "tokens not reported".into());
+        if tokens == Some(0) {
+            return self.append_event("ai_call", department_id, &format!("Answered from the saved copy ({model}): 0 tokens"));
+        }
         self.append_event("ai_call", department_id, &format!("Sent to {provider} ({model}): {used}"))
     }
 
@@ -477,6 +585,37 @@ mod tests {
         assert!(ws.add_draft(bad).is_err());
         bad = NewApproval { department_id: "marketing".into(), title: "y".into(), reason: "".into(), affects: "".into(), content: "".into(), can_undo: true, source: None };
         assert!(ws.add_draft(bad).is_ok());
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn floors_open_and_close_without_losing_files() {
+        let root = temp_root("floors");
+        let ws = Workspace::create(root.clone(), sample()).unwrap();
+        let sales = Department { id: "sales".into(), name: "Sales".into(), lead: "Sales agent".into(), charter: "# Sales\n".into() };
+        ws.add_department(sales.clone()).unwrap();
+        assert!(ws.add_department(sales).is_err(), "no second Sales floor");
+        assert!(root.join("departments/sales/charter.md").is_file());
+        // Marketing has a waiting draft, so it cannot close yet.
+        assert!(ws.remove_department("marketing").is_err());
+        ws.remove_department("sales").unwrap();
+        assert!(root.join("departments/sales/charter.md").is_file(), "files stay");
+        assert!(ws.remove_department("ceo").is_err());
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn backups_restore_and_keep_the_present() {
+        let root = temp_root("backup");
+        let ws = Workspace::create(root.clone(), sample()).unwrap();
+        let id = ws.load_state().unwrap().approvals[0].id.clone();
+        // The first save of the day backs up the state as it was.
+        ws.decide(&id, true, None).unwrap();
+        let days = ws.backups();
+        assert_eq!(days.len(), 1);
+        ws.restore(days[0]).unwrap();
+        assert_eq!(ws.load_state().unwrap().approvals[0].status, ApprovalStatus::Waiting);
+        assert!(fs::read_dir(root.join(".nexart/backups")).unwrap().flatten().any(|e| e.file_name().to_string_lossy().starts_with("before-restore")));
         fs::remove_dir_all(root).unwrap();
     }
 

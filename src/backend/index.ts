@@ -5,7 +5,21 @@
 
 import { invoke } from "@tauri-apps/api/core";
 import type { ModelInfo, ProviderId } from "../domain/providers";
-import type { Approval, CompanyEvent, DepartmentId, NewApproval, NewCompany, Snapshot } from "../domain/types";
+import type {
+  Approval,
+  CatalogSkill,
+  CompanyEvent,
+  Department,
+  DepartmentId,
+  InstalledSkill,
+  NewApproval,
+  NewCompany,
+  Snapshot,
+  UsageSummary,
+} from "../domain/types";
+import catalogFile from "../../skills/catalog.json";
+
+export type SaverLevel = "maximum" | "balanced" | "quality";
 
 /** AI settings without secrets, plus which providers have a key in the vault. */
 export interface AiStatus {
@@ -13,10 +27,16 @@ export interface AiStatus {
   provider: ProviderId | null;
   model: string | null;
   urls: Partial<Record<ProviderId, string>>;
+  /** Token Saver level (PRD 13.4). */
+  saver: SaverLevel;
+  /** Most tokens in any 30 days; null means no limit. */
+  budget: number | null;
   keys: Partial<Record<ProviderId, boolean>>;
+  /** True after the emergency stop until the user resumes. */
+  stopped: boolean;
 }
 
-export type AiSettings = Omit<AiStatus, "keys">;
+export type AiSettings = Omit<AiStatus, "keys" | "stopped">;
 
 export interface ChatMessage {
   role: "user" | "assistant";
@@ -29,6 +49,15 @@ export interface ChatReply {
   model: string;
   inputTokens: number | null;
   outputTokens: number | null;
+  /** Answered from the company's saved copy: no tokens spent. */
+  cached: boolean;
+}
+
+export interface ChatRequest {
+  provider: ProviderId;
+  model: string;
+  system: string;
+  messages: ChatMessage[];
 }
 
 export interface Backend {
@@ -44,7 +73,21 @@ export interface Backend {
   aiSetKey(provider: ProviderId, key: string): Promise<AiStatus>;
   aiForgetKey(provider: ProviderId): Promise<AiStatus>;
   aiModels(provider: ProviderId): Promise<ModelInfo[]>;
-  aiChat(request: { provider: ProviderId; model: string; system: string; messages: ChatMessage[] }, departmentId?: DepartmentId): Promise<ChatReply>;
+  /** `baselineTokens`: about how many input tokens this would take without the saver. */
+  /** `fresh` skips the saved copy and asks the provider again. */
+  aiChat(request: ChatRequest, departmentId?: DepartmentId, baselineTokens?: number, fresh?: boolean): Promise<ChatReply>;
+  aiStop(): Promise<AiStatus>;
+  aiResume(): Promise<AiStatus>;
+  addFloor(department: Department): Promise<Snapshot>;
+  removeFloor(id: DepartmentId): Promise<Snapshot>;
+  skillsCatalog(): Promise<CatalogSkill[]>;
+  skillInstall(id: string): Promise<Snapshot>;
+  skillRemove(id: string): Promise<Snapshot>;
+  skillRead(id: string): Promise<string>;
+  usage(): Promise<UsageSummary>;
+  cacheClear(): Promise<number>;
+  backups(): Promise<number[]>;
+  restore(day: number): Promise<Snapshot>;
 }
 
 const desktop: Backend = {
@@ -60,8 +103,27 @@ const desktop: Backend = {
   aiSetKey: (provider, key) => invoke<AiStatus>("ai_set_key", { provider, key }),
   aiForgetKey: (provider) => invoke<AiStatus>("ai_forget_key", { provider }),
   aiModels: (provider) => invoke<ModelInfo[]>("ai_models", { provider }),
-  aiChat: (request, departmentId) => invoke<ChatReply>("ai_chat", { request, departmentId: departmentId ?? null }),
+  aiChat: (request, departmentId, baselineTokens, fresh) =>
+    invoke<ChatReply>("ai_chat", { request, departmentId: departmentId ?? null, baselineTokens: baselineTokens ?? null, fresh: fresh ?? false }),
+  aiStop: () => invoke<AiStatus>("ai_stop"),
+  aiResume: () => invoke<AiStatus>("ai_resume"),
+  addFloor: (department) => invoke<Snapshot>("add_floor", { department }),
+  removeFloor: (id) => invoke<Snapshot>("remove_floor", { id }),
+  skillsCatalog: () => invoke<CatalogSkill[]>("skills_catalog"),
+  skillInstall: (id) => invoke<Snapshot>("skill_install", { id }),
+  skillRemove: (id) => invoke<Snapshot>("skill_remove", { id }),
+  skillRead: (id) => invoke<string>("skill_read", { id }),
+  usage: () => invoke<UsageSummary>("usage_summary"),
+  cacheClear: () => invoke<number>("cache_clear"),
+  backups: () => invoke<number[]>("backups_list"),
+  restore: (day) => invoke<Snapshot>("backup_restore", { day }),
 };
+
+const CATALOG = (catalogFile as { skills: CatalogSkill[] }).skills;
+
+function toInstalled(c: CatalogSkill): InstalledSkill {
+  return { id: c.id, title: c.title, description: c.description, department: c.department, version: c.version, sha256: c.sha256, installedAt: Date.now() };
+}
 
 const DESKTOP_ONLY = "AI providers work in the desktop app, where keys are kept in the system vault.";
 
@@ -85,7 +147,7 @@ function browserBackend(): Backend {
     return s;
   };
   let memory = read();
-  let aiPreview: AiStatus = { freeOnly: true, provider: null, model: null, urls: {}, keys: {} };
+  let aiPreview: AiStatus = { freeOnly: true, provider: null, model: null, urls: {}, keys: {}, saver: "balanced", budget: null, stopped: false };
   let n = 0;
   const event = (kind: CompanyEvent["kind"], departmentId: CompanyEvent["departmentId"], summary: string): CompanyEvent => ({
     id: `evt-${Date.now()}-${n++}`,
@@ -94,6 +156,16 @@ function browserBackend(): Backend {
     departmentId,
     summary,
   });
+
+  const need = () => {
+    if (!memory) throw new Error("No company is open yet.");
+    return memory;
+  };
+  const update = (state: Snapshot["state"], events: CompanyEvent[]) => {
+    const m = need();
+    memory = save({ ...m, state, events: [...m.events, ...events] });
+    return memory;
+  };
 
   return {
     kind: "browser",
@@ -113,7 +185,12 @@ function browserBackend(): Backend {
       memory = save({
         root: `(browser preview) ${input.name}`,
         brief: input.brief,
-        state: { profile: input.profile, departments: input.departments, approvals },
+        state: {
+          profile: input.profile,
+          departments: input.departments,
+          approvals,
+          skills: CATALOG.filter((c) => input.departments.some((d) => d.id === c.department)).map(toInstalled),
+        },
         events: [
           event("company_opened", null, `${input.name} opened its doors`),
           ...input.departments.map((d) => event("department_created", d.id, `${d.name} moved in`)),
@@ -180,6 +257,67 @@ function browserBackend(): Backend {
     },
     async aiChat() {
       throw new Error(DESKTOP_ONLY);
+    },
+    async aiStop() {
+      aiPreview = { ...aiPreview, stopped: true };
+      return aiPreview;
+    },
+    async aiResume() {
+      aiPreview = { ...aiPreview, stopped: false };
+      return aiPreview;
+    },
+    async addFloor(department) {
+      const m = need();
+      if (m.state.departments.some((d) => d.id === department.id)) throw new Error(`${department.name} is already open.`);
+      const learned = CATALOG.filter((c) => c.department === department.id && !(m.state.skills ?? []).some((s) => s.id === c.id)).map(toInstalled);
+      return update({ ...m.state, departments: [...m.state.departments, department], skills: [...(m.state.skills ?? []), ...learned] }, [
+        event("department_created", department.id, `${department.name} moved in`),
+        ...learned.map((s) => event("skill_installed", s.department, `Learned "${s.title}" (version ${s.version})`)),
+      ]);
+    },
+    async removeFloor(id) {
+      const m = need();
+      if (id === "board" || id === "ceo") throw new Error("The Board and the CEO floor stay open.");
+      if (m.state.approvals.some((a) => a.departmentId === id && a.status === "waiting"))
+        throw new Error("This floor still has drafts waiting on the Approvals desk. Decide them first.");
+      const d = m.state.departments.find((x) => x.id === id);
+      return update({ ...m.state, departments: m.state.departments.filter((x) => x.id !== id) }, [
+        event("department_closed", id, `${d?.name ?? id} moved out; its files stay in the folder`),
+      ]);
+    },
+    async skillsCatalog() {
+      return CATALOG;
+    },
+    async skillInstall(id) {
+      const m = need();
+      const c = CATALOG.find((x) => x.id === id);
+      if (!c) throw new Error(`No skill called ${id} in the catalog.`);
+      return update({ ...m.state, skills: [...(m.state.skills ?? []).filter((s) => s.id !== id), toInstalled(c)] }, [
+        event("skill_installed", c.department, `Learned "${c.title}" (version ${c.version})`),
+      ]);
+    },
+    async skillRemove(id) {
+      const m = need();
+      const s = (m.state.skills ?? []).find((x) => x.id === id);
+      if (!s) throw new Error("That skill is not installed.");
+      return update({ ...m.state, skills: (m.state.skills ?? []).filter((x) => x.id !== id) }, [
+        event("skill_removed", s.department, `Put "${s.title}" away`),
+      ]);
+    },
+    async skillRead() {
+      return "Skill instructions are read from the company folder in the desktop app.";
+    },
+    async usage() {
+      return { since: Date.now() - 30 * 864e5, calls: 0, cachedCalls: 0, used: 0, baseline: 0, budget: aiPreview.budget, byDepartment: [], byModel: [] };
+    },
+    async cacheClear() {
+      return 0;
+    },
+    async backups() {
+      return [];
+    },
+    async restore() {
+      throw new Error("Backups work in the desktop app.");
     },
   };
 }

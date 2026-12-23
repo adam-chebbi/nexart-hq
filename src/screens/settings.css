@@ -198,3 +198,20 @@
     grid-template-columns: 1fr;
   }
 }
+.settings-block {
+  padding: 16px 18px;
+  margin-top: 20px;
+}
+.backup-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--line);
+}
+.oss {
+  margin-top: 12px;
+  max-height: 420px;
+  overflow: auto;
+}

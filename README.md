@@ -11,7 +11,7 @@ The product is specified in [`../DAYZERO-PRD.md`](../DAYZERO-PRD.md). That
 document was written under the working name DAYZERO; the product is now
 **Nexart HQ**, which settles decision 1 in its section 21.
 
-## Status: Phase 1 foundation
+## Status
 
 What works now. Everything except "Ask your company" works with no AI and no internet:
 
@@ -33,12 +33,56 @@ What works now. Everything except "Ask your company" works with no AI and no int
 | Keys in the system vault (Windows Credential Manager, macOS Keychain, Secret Service) | A3 | Working |
 | Ask your company (`Ctrl+K` or "Give a job" on a floor): routed to a floor, drafted by AI, put on the Approvals desk | 7.2, D2 partly | Working |
 | Every AI call logged with its tokens; every draft shows where it was made | K1, A8 | Working |
+| Handoffs: a request that names several floors goes through them in order, each passing a short note to the next | D3 | Working |
+| Add a floor from the Tower rail (it rises in with its skills); close a floor without losing its files | D1 | Working |
+| Skills: 20 starter skills ship inside the installer, checked against their checksums and scanned, installed per floor at setup; install, read, remove | 12 (S3, S5, S7) | Working |
+| Token Saver: input cleaning, short memory, answer caps, saved copies, skills in steps, short handoffs, three levels | 13.4 | Working |
+| Usage screen and a 30-day token budget enforced in the core | K1–K4 | Working |
+| Emergency stop: "Stop AI" or `Ctrl+Shift+S` cancels requests in flight and blocks new ones until "Resume AI" | X4 | Working |
+| Daily backups of the company state (14 days kept) and restore that saves the present first | X8 | Working |
+| Settings → About lists every open-source part and its license | O2 | Working |
 
-Not built yet, in rough order: CEO delegation and handoffs between floors,
-adding floors, token budgets and the weekly usage view, Skill Store, Social
-Desk, client search, French interface, backups, and encryption. The Tower
-shows an agent as "working" only while a real AI request for its floor is in
-flight.
+Not built yet: Social Desk, client search, French interface, a signed
+auto-updater, encryption of the company folder, and a Skill Store that
+downloads skills from outside the app. The Tower shows an agent as "working"
+only while a real AI request for its floor is in flight.
+
+## Skills
+
+Skills follow the open Agent Skills layout: one folder per skill with a
+`SKILL.md` (frontmatter `name`, `description`, `metadata`, then the
+instructions). The starter set is in [`skills/`](skills).
+
+- `pnpm skills` (also run by `pnpm build`) scans every skill and writes
+  `skills/catalog.json` with each one's SHA-256. A skill with hidden
+  instructions, requests for secrets or network commands fails the build.
+- The installer carries `skills/` as a resource (`bundle.resources` in
+  `tauri.conf.json`).
+- When a company is created, or a floor is added, the core copies that floor's
+  skills into `<company>/skills/<id>/SKILL.md`, but only after the checksum
+  matches and the scan passes (`src-tauri/src/skills.rs`). Removing a skill
+  moves it to `.nexart/removed-skills`.
+- Agents see one line per skill and receive the full text of only the skill
+  that matches the request.
+
+## Token Saver
+
+Every rule runs in `src-tauri/src/saver.rs` before a request leaves:
+
+| Rule | Maximum saving | Balanced (default) | Best quality |
+|---|---|---|---|
+| Recent messages sent | 3 | 7 | 40 |
+| Answer cap (tokens) | 2,000 | 4,000 | 16,000 |
+
+Always on: blank-line and trailing-space cleanup; the Company Brief instead of
+history; a stable prompt prefix (rules → brief → charter → skill list) so
+providers can reuse it; floors and skills chosen by plain rules with no AI
+call; handoffs as headings plus first lines; saved copies in
+`.nexart/cache/` for 7 days, keyed by provider, model, the full prompt and
+the messages (so a changed brief or charter never reuses an old answer).
+"Try again" always asks the provider. Every request is written to
+`.nexart/usage.jsonl`; the Usage screen shows tokens used and an "about"
+estimate of tokens saved, and explains how it is calculated.
 
 ## AI: your provider, your key
 
@@ -88,8 +132,17 @@ pnpm tauri dev      # the desktop app
 pnpm dev            # the interface alone in a browser, with a local stand-in for the Rust core
 pnpm test           # interface rules (Vitest)
 pnpm check          # TypeScript
-cd src-tauri && cargo test   # company folder, event log, approvals
+pnpm skills         # rebuild and scan the skill catalog
+pnpm licenses       # license check; writes src/generated/third-party.json
+pnpm verify         # all of the above plus cargo test and clippy
+pnpm tauri build    # installers, with the skills inside
 ```
+
+CI (`.github/workflows/ci.yml`) runs types, tests, the skill and license
+checks, `cargo test` and `clippy -D warnings` on Windows, macOS and Linux.
+Pushing a `v*` tag runs `release.yml`, which builds the installers and
+attaches them to a draft GitHub release. Add signing secrets there before
+the first public release.
 
 The browser mode keeps its data in `localStorage`, cannot open folders and
 cannot call AI providers (keys live in the desktop app's system vault). Use it
@@ -102,13 +155,17 @@ src/
   domain/        rules with no UI: departments, onboarding, starter work, providers, prompts
   backend/       one door to the data: Tauri commands, or the browser stand-in
   store.ts       app state; agent states are derived from real data only
-  screens/       Onboarding, Shell (top bar, menu, status, Ctrl+K), Tower, Approvals, Today, Files
+  screens/       Onboarding, Shell (top bar, menu, status, Ctrl+K), Tower, Approvals, Today, Skills, Usage, Files, Settings
   tower/         the 3D scene (Three.js via React Three Fiber), loaded on demand
   ui/            theme tokens, logo, Markdown reader, external links
 src-tauri/src/
   workspace.rs   the company folder: state, event log, the only place approvals change
   ai.rs          providers, keys in the vault, the Free only rule, model lists, chat
-  lib.rs         Tauri commands
+  saver.rs       Token Saver: cleaning, memory, caps, saved copies, usage ledger, budget
+  skills.rs      skill catalog, checksums, safety scan, install and removal
+  lib.rs         Tauri commands, emergency stop
+skills/          starter skills and catalog.json (bundled into the installer)
+scripts/         build-skills.mjs, check-licenses.mjs
 ```
 
 A company lives in `Documents/Nexart HQ/<Company name>/`:
@@ -119,7 +176,12 @@ board/decisions.md         every approval and rejection
 departments/<id>/charter.md
 departments/<id>/work/     approved results, one file each
 .nexart/state.json         profile, departments, approvals
+skills/<id>/SKILL.md       installed skills
+.nexart/state.json         profile, departments, approvals, installed skills
 .nexart/events.jsonl       append-only event log
+.nexart/usage.jsonl        tokens per request
+.nexart/cache/             saved copies of answers (7 days)
+.nexart/backups/<day>/     daily backups
 ```
 
 "Start another company" in the company menu only closes the company in the

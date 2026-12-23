@@ -70,7 +70,20 @@ export type NewApproval = Pick<Approval, "departmentId" | "title" | "reason" | "
 export interface CompanyEvent {
   id: string;
   at: number;
-  kind: "company_opened" | "department_created" | "approval_requested" | "approval_approved" | "approval_rejected" | "ai_call";
+  kind:
+    | "company_opened"
+    | "department_created"
+    | "department_closed"
+    | "approval_requested"
+    | "approval_approved"
+    | "approval_rejected"
+    | "ai_call"
+    | "ai_stopped"
+    | "ai_resumed"
+    | "skill_installed"
+    | "skill_removed"
+    | "skill_blocked"
+    | "restored";
   departmentId: DepartmentId | null;
   summary: string;
 }
@@ -79,7 +92,7 @@ export interface Snapshot {
   root: string;
   /** company.md as it is on disk. */
   brief: string;
-  state: { profile: Profile; departments: Department[]; approvals: Approval[] };
+  state: { profile: Profile; departments: Department[]; approvals: Approval[]; skills?: InstalledSkill[] };
   events: CompanyEvent[];
 }
 
@@ -89,4 +102,41 @@ export interface NewCompany {
   brief: string;
   departments: Department[];
   approvals: NewApproval[];
+}
+
+/** One skill in the catalog that ships with the app (skills/catalog.json). */
+export interface CatalogSkill {
+  id: string;
+  title: string;
+  description: string;
+  department: DepartmentId;
+  version: string;
+  level: string;
+  author: string;
+  bytes: number;
+  sha256: string;
+}
+
+/** A skill copied into the company's skills/ folder. */
+export interface InstalledSkill {
+  id: string;
+  title: string;
+  description: string;
+  department: DepartmentId;
+  version: string;
+  sha256: string;
+  installedAt: number;
+}
+
+/** Token use in the last 30 days, from .nexart/usage.jsonl. */
+export interface UsageSummary {
+  since: number;
+  calls: number;
+  cachedCalls: number;
+  used: number;
+  /** About how many tokens the same work would have used without the Token Saver. */
+  baseline: number;
+  budget: number | null;
+  byDepartment: { key: string; calls: number; used: number }[];
+  byModel: { key: string; calls: number; used: number }[];
 }
