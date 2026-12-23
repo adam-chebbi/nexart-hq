@@ -1,0 +1,219 @@
+import { Suspense, lazy, useEffect, useMemo, useState } from "react";
+import { DEPARTMENTS } from "../domain/departments";
+import type { Department, DepartmentId } from "../domain/types";
+import { agentState, approvalsFor, floors as floorsOf, useStore, waiting, type AgentState } from "../store";
+import { useTheme } from "../ui/brand";
+import { ApprovalCard } from "./Approvals";
+
+// The 3D scene is the heaviest part of the app; load it only when shown (PRD 17.1).
+const TowerScene = lazy(() => import("../tower/TowerScene").then((m) => ({ default: m.TowerScene })));
+
+const STATE_LABEL: Record<AgentState, string> = {
+  waiting: "Waiting for you",
+  done: "Done",
+  resting: "Resting",
+};
+
+function useReducedMotion() {
+  const [reduced, setReduced] = useState(() => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false);
+  useEffect(() => {
+    const mq = window.matchMedia?.("(prefers-reduced-motion: reduce)");
+    if (!mq) return;
+    const fn = () => setReduced(mq.matches);
+    mq.addEventListener("change", fn);
+    return () => mq.removeEventListener("change", fn);
+  }, []);
+  return reduced;
+}
+
+export function TowerScreen() {
+  const { snapshot, floor, inside, simpleView, justOpened, selectFloor, stepOut } = useStore();
+  const theme = useTheme();
+  const reducedMotion = useReducedMotion();
+  const list = floorsOf(snapshot);
+  const states = useMemo(() => Object.fromEntries(list.map((f) => [f.id, agentState(snapshot, f.id)])), [list, snapshot]);
+
+  // T1: Esc steps out.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && inside) stepOut();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [inside, stepOut]);
+
+  const current = list.find((f) => f.id === floor) ?? null;
+
+  return (
+    <div className="tower">
+      <div className="tower-stage">
+        {simpleView ? (
+          <SimpleTower floors={list} states={states} selected={floor} onSelect={(id) => selectFloor(id, true)} />
+        ) : (
+          <Suspense fallback={<div className="tower-loading muted">Raising the building…</div>}>
+            <TowerScene
+              floors={list}
+              states={states}
+              selected={floor}
+              inside={inside}
+              rising={justOpened}
+              light={theme === "light"}
+              reducedMotion={reducedMotion}
+              onSelect={(id) => selectFloor(id)}
+              onStepIn={(id) => selectFloor(id, true)}
+            />
+            <p className="tower-hint muted small" aria-hidden>
+              Drag to turn · scroll to ride · click to step in
+            </p>
+          </Suspense>
+        )}
+        {justOpened && !simpleView && <MovingIn floors={list} reducedMotion={reducedMotion} />}
+        {inside && current && <Office dept={current} state={states[current.id]} onClose={stepOut} />}
+      </div>
+      <FloorRail floors={list} states={states} selected={floor} />
+    </div>
+  );
+}
+
+/** "Marketing is moving in." One line per floor as the building rises (PRD 7.1 step 5). */
+function MovingIn({ floors, reducedMotion }: { floors: Department[]; reducedMotion: boolean }) {
+  const order = [...floors].reverse();
+  const settle = useStore((s) => s.settle);
+  const [i, setI] = useState(reducedMotion ? order.length : 0);
+  useEffect(() => {
+    if (i >= order.length + 2) {
+      settle();
+      return;
+    }
+    const t = setTimeout(() => setI((x) => x + 1), 450);
+    return () => clearTimeout(t);
+  }, [i, order.length]);
+  if (i >= order.length + 2) return null;
+  const text = i < order.length ? `${order[i].name} is moving in.` : "Your company is open.";
+  return (
+    <div className="moving-in title" role="status">
+      {text}
+    </div>
+  );
+}
+
+/** T2: floor rail with names and a badge for waiting approvals. Fully keyboard-usable. */
+function FloorRail({ floors, states, selected }: { floors: Department[]; states: Record<string, AgentState>; selected: DepartmentId | null }) {
+  const { snapshot, selectFloor } = useStore();
+  return (
+    <nav className="rail" aria-label="Floors">
+      <ol>
+        {floors.map((f, i) => {
+          const n = waiting(snapshot, f.id).length;
+          return (
+            <li key={f.id}>
+              <button
+                className={`rail-item ${selected === f.id ? "on" : ""} ${states[f.id]}`}
+                aria-current={selected === f.id ? "true" : undefined}
+                onClick={() => selectFloor(f.id, selected === f.id)}
+                onDoubleClick={() => selectFloor(f.id, true)}
+                aria-label={`Floor ${floors.length - i}, ${f.name}, ${STATE_LABEL[states[f.id]]}${n ? `, ${n} waiting` : ""}`}
+              >
+                <span className="rail-n">{floors.length - i}</span>
+                <span className="rail-name">{DEPARTMENTS[f.id].short}</span>
+                {n > 0 && <span className="badge">{n}</span>}
+              </button>
+            </li>
+          );
+        })}
+      </ol>
+      <button className="rail-add" disabled title="Adding floors comes in the next build">
+        + Floor
+      </button>
+    </nav>
+  );
+}
+
+/** T8: a complete 2D version with the same functions. */
+function SimpleTower({ floors, states, selected, onSelect }: { floors: Department[]; states: Record<string, AgentState>; selected: DepartmentId | null; onSelect(id: DepartmentId): void }) {
+  const { snapshot } = useStore();
+  return (
+    <div className="simple">
+      {floors.map((f, i) => {
+        const n = waiting(snapshot, f.id).length;
+        return (
+          <button key={f.id} className={`simple-floor ${states[f.id]} ${selected === f.id ? "on" : ""}`} onClick={() => onSelect(f.id)}>
+            <span className="simple-n">{floors.length - i}</span>
+            <span className="simple-main">
+              <strong>{f.name}</strong>
+              <span className="muted small">
+                {f.lead} · {STATE_LABEL[states[f.id]]}
+              </span>
+            </span>
+            {n > 0 && <span className="badge">{n}</span>}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/** Inside a floor: the agent, what it is doing, why, and the work on its desk (T6). */
+function Office({ dept, state, onClose }: { dept: Department; state: AgentState; onClose(): void }) {
+  const { snapshot } = useStore();
+  const spec = DEPARTMENTS[dept.id];
+  const items = approvalsFor(snapshot, dept.id);
+  const open = items.filter((a) => a.status === "waiting");
+  const done = items.filter((a) => a.status === "approved");
+  const log = (snapshot?.events ?? []).filter((e) => e.departmentId === dept.id).slice(-5).reverse();
+
+  return (
+    <aside className="office card" aria-label={`${dept.name} office`}>
+      <header className="office-head">
+        <div>
+          <h2 className="title">{dept.name}</h2>
+          <p className="muted">
+            {dept.lead} · <span className={`state-pill ${state}`}>{STATE_LABEL[state]}</span>
+          </p>
+        </div>
+        <button className="btn btn-ghost btn-small" onClick={onClose}>
+          Step out <kbd>Esc</kbd>
+        </button>
+      </header>
+      <div className="office-body">
+        <p>{spec.mission}</p>
+        {dept.id === "board" ? (
+          <p className="muted">This is your floor. Decisions you make on the Approvals desk are recorded here and in board/decisions.md.</p>
+        ) : (
+          <p className="muted small">Always asks you before: {spec.needsApproval.toLowerCase()}</p>
+        )}
+
+        {open.length > 0 && (
+          <section>
+            <h3 className="section-h">On the desk, waiting for you</h3>
+            {open.map((a) => (
+              <ApprovalCard key={a.id} approval={a} compact />
+            ))}
+          </section>
+        )}
+        {done.length > 0 && (
+          <section>
+            <h3 className="section-h">Done</h3>
+            <ul className="plain">
+              {done.map((a) => (
+                <li key={a.id}>✓ {a.title}</li>
+              ))}
+            </ul>
+          </section>
+        )}
+        {open.length === 0 && done.length === 0 && dept.id !== "board" && <p className="muted">Nothing on this desk yet.</p>}
+
+        <section>
+          <h3 className="section-h">Log</h3>
+          <ul className="plain small muted">
+            {log.map((e) => (
+              <li key={e.id}>
+                {new Date(e.at).toLocaleString(undefined, { dateStyle: "short", timeStyle: "short" })} · {e.summary}
+              </li>
+            ))}
+          </ul>
+        </section>
+      </div>
+    </aside>
+  );
+}

@@ -1,0 +1,442 @@
+import { useEffect, useMemo, useState } from "react";
+import { DEPARTMENTS, sortFloors } from "../domain/departments";
+import {
+  CURRENCIES,
+  PACKS,
+  STAGES,
+  TEAMS,
+  TIME_EATERS,
+  adaptiveQuestions,
+  detectPack,
+  emptyProfile,
+  suggestFloors,
+  suggestNames,
+  type AdaptiveQuestion,
+} from "../domain/onboarding";
+import { companyName, planCompany } from "../domain/starter";
+import type { DepartmentId, Profile } from "../domain/types";
+import { useStore } from "../store";
+import { Mark, PRODUCT_NAME, Wordmark } from "../ui/brand";
+import "./onboarding.css";
+
+const DRAFT_KEY = "nexart-hq:onboarding-draft";
+
+type Step =
+  | { kind: "sentence" }
+  | { kind: "name" }
+  | { kind: "stage" }
+  | { kind: "team" }
+  | { kind: "time" }
+  | { kind: "locale" }
+  | { kind: "adaptive"; q: AdaptiveQuestion }
+  | { kind: "agreement" };
+
+const CORE: Step[] = [{ kind: "sentence" }, { kind: "name" }, { kind: "stage" }, { kind: "team" }, { kind: "time" }, { kind: "locale" }];
+
+interface Draft {
+  profile: Profile;
+  index: number;
+  /** Adaptive questions are chosen once the core answers are in, then kept stable. */
+  adaptive: AdaptiveQuestion[] | null;
+  floors: DepartmentId[] | null;
+}
+
+function loadDraft(): Draft {
+  try {
+    const raw = localStorage.getItem(DRAFT_KEY);
+    if (raw) return JSON.parse(raw) as Draft;
+  } catch {
+    /* start fresh */
+  }
+  return { profile: emptyProfile(), index: 0, adaptive: null, floors: null };
+}
+
+const DEMO: Profile = {
+  sentence: "I sell handmade candles on Instagram.",
+  name: "Lumina Candles (demo)",
+  stage: "started",
+  team: "solo",
+  timeEaters: ["customers", "content", "admin"],
+  language: "en",
+  currency: "EUR",
+  pack: "shop-online",
+  details: { orders_from: "Instagram messages", orders_week: "10 to 50", customers_ask: "Delivery time" },
+};
+
+export function Onboarding() {
+  const create = useStore((s) => s.create);
+  const [draft, setDraft] = useState<Draft>(loadDraft);
+  const [opening, setOpening] = useState(false);
+  const { profile, index } = draft;
+
+  // N6: closing the app keeps the progress.
+  useEffect(() => {
+    try {
+      localStorage.setItem(DRAFT_KEY, JSON.stringify(draft));
+    } catch {
+      /* progress kept in memory only */
+    }
+  }, [draft]);
+
+  const steps: Step[] = useMemo(
+    () => [...CORE, ...(draft.adaptive ?? []).map((q) => ({ kind: "adaptive", q }) as Step), { kind: "agreement" }],
+    [draft.adaptive],
+  );
+  const step = steps[Math.min(index, steps.length - 1)];
+  const floors = draft.floors ?? suggestFloors(profile);
+
+  const update = (patch: Partial<Profile>) => setDraft((d) => ({ ...d, profile: { ...d.profile, ...patch } }));
+
+  // Adaptive questions follow the core answers (N4). They are chosen when the
+  // core is done, ignoring earlier adaptive answers so the list stays stable
+  // when the user goes back; those answers stay filled in.
+  const chooseAdaptive = (p: Profile) => adaptiveQuestions({ ...p, details: {} });
+
+  const next = () =>
+    setDraft((d) => {
+      const adaptive = d.index === CORE.length - 1 ? chooseAdaptive(d.profile) : d.adaptive;
+      return { ...d, adaptive, index: d.index + 1 };
+    });
+  const back = () => setDraft((d) => ({ ...d, index: Math.max(0, Math.min(d.index, steps.length - 1) - 1) }));
+  const jumpTo = (kind: Step["kind"]) => setDraft((d) => ({ ...d, index: Math.max(0, steps.findIndex((s) => s.kind === kind)) }));
+  const skipRest = () =>
+    setDraft((d) => {
+      const adaptive = d.adaptive ?? chooseAdaptive(d.profile);
+      return { ...d, adaptive, index: CORE.length + adaptive.length };
+    });
+
+  const open = async (p: Profile, f: DepartmentId[]) => {
+    setOpening(true);
+    try {
+      await create(planCompany(p, f));
+      try {
+        localStorage.removeItem(DRAFT_KEY);
+      } catch {
+        /* nothing to clear */
+      }
+    } catch {
+      setOpening(false);
+    }
+  };
+
+  const canContinue = step.kind !== "sentence" || profile.sentence.trim().length > 2;
+  const isLast = step.kind === "agreement";
+
+  return (
+    <div className="onb">
+      <header className="onb-head">
+        <div className="onb-brand">
+          <Wordmark height={20} />
+          <span className="hq">HQ</span>
+        </div>
+        {index === 0 && (
+          <button className="btn btn-ghost btn-small" onClick={() => open(DEMO, suggestFloors(DEMO))} disabled={opening}>
+            Just looking? Open a demo company
+          </button>
+        )}
+      </header>
+
+      <main className="onb-body">
+        <section className="onb-ask" aria-live="polite">
+          <StepView step={step} profile={profile} floors={floors} update={update} setFloors={(f) => setDraft((d) => ({ ...d, floors: f }))} onEnter={() => canContinue && next()} />
+
+          <footer className="onb-foot">
+            <Progress total={steps.length} index={Math.min(index, steps.length - 1)} />
+            <div className="onb-actions">
+              {index > 0 && (
+                <button className="btn btn-ghost" onClick={back}>
+                  Back
+                </button>
+              )}
+              {!isLast && step.kind !== "sentence" && (
+                <button className="btn btn-ghost" onClick={index >= CORE.length ? skipRest : next}>
+                  {index >= CORE.length ? "Skip the rest" : "Skip"}
+                </button>
+              )}
+              {isLast ? (
+                <>
+                  <button className="btn" onClick={() => jumpTo("sentence")}>
+                    Change something
+                  </button>
+                  <button className="btn btn-primary" onClick={() => open(profile, floors)} disabled={opening}>
+                    {opening ? "Opening…" : "Looks right, open the doors"}
+                  </button>
+                </>
+              ) : (
+                <button className="btn btn-primary" onClick={next} disabled={!canContinue}>
+                  Continue
+                </button>
+              )}
+            </div>
+          </footer>
+        </section>
+
+        <Understood profile={profile} floors={floors} onEdit={jumpTo} />
+      </main>
+    </div>
+  );
+}
+
+function Progress({ total, index }: { total: number; index: number }) {
+  return (
+    <div className="onb-dots" role="progressbar" aria-valuemin={1} aria-valuemax={total} aria-valuenow={index + 1} aria-label={`Question ${index + 1} of ${total}`}>
+      {Array.from({ length: total }, (_, i) => (
+        <span key={i} className={i <= index ? "on" : ""} />
+      ))}
+    </div>
+  );
+}
+
+interface StepProps {
+  step: Step;
+  profile: Profile;
+  floors: DepartmentId[];
+  update(p: Partial<Profile>): void;
+  setFloors(f: DepartmentId[]): void;
+  onEnter(): void;
+}
+
+function StepView({ step, profile, floors, update, setFloors, onEnter }: StepProps) {
+  const [otherOpen, setOtherOpen] = useState(false);
+  useEffect(() => setOtherOpen(false), [step]);
+
+  switch (step.kind) {
+    case "sentence":
+      return (
+        <Ask title="What are we building?" hint="One sentence is enough. You can change it later.">
+          <textarea
+            autoFocus
+            className="onb-input onb-sentence"
+            placeholder="I sell handmade candles on Instagram."
+            value={profile.sentence}
+            maxLength={280}
+            onChange={(e) => update({ sentence: e.target.value, pack: detectPack(e.target.value) })}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.shiftKey) {
+                e.preventDefault();
+                onEnter();
+              }
+            }}
+          />
+        </Ask>
+      );
+    case "name": {
+      const ideas = suggestNames(profile.sentence);
+      return (
+        <Ask title="What is the company called?" hint="Not sure yet? That's fine. Pick an idea or skip.">
+          <input
+            autoFocus
+            className="onb-input"
+            placeholder="Company name"
+            value={profile.name ?? ""}
+            maxLength={60}
+            onChange={(e) => update({ name: e.target.value || null })}
+            onKeyDown={(e) => e.key === "Enter" && onEnter()}
+          />
+          <div className="chips">
+            <span className="muted">Ideas:</span>
+            {ideas.map((n) => (
+              <button key={n} className="chip" onClick={() => update({ name: n })}>
+                {n}
+              </button>
+            ))}
+          </div>
+        </Ask>
+      );
+    }
+    case "stage":
+      return (
+        <Ask title="Where are you now?">
+          <Choices options={STAGES} selected={profile.stage ? [profile.stage] : []} onPick={(v) => update({ stage: v })} />
+        </Ask>
+      );
+    case "team":
+      return (
+        <Ask title="Who works with you?">
+          <Choices options={TEAMS} selected={profile.team ? [profile.team] : []} onPick={(v) => update({ team: v })} />
+        </Ask>
+      );
+    case "time":
+      return (
+        <Ask title="What takes most of your time?" hint="Choose up to three. These floors open first.">
+          <Choices
+            options={TIME_EATERS}
+            selected={profile.timeEaters}
+            onPick={(v) => {
+              const has = profile.timeEaters.includes(v);
+              if (!has && profile.timeEaters.length >= 3) return;
+              update({ timeEaters: has ? profile.timeEaters.filter((t) => t !== v) : [...profile.timeEaters, v] });
+            }}
+          />
+        </Ask>
+      );
+    case "locale":
+      return (
+        <Ask title="Which language and currency?">
+          <div className="onb-row">
+            <Choices
+              options={[
+                { value: "en", label: "English" },
+                { value: "fr", label: "Français" },
+              ]}
+              selected={[profile.language]}
+              onPick={(v) => update({ language: v as Profile["language"] })}
+            />
+          </div>
+          <div className="chips">
+            {CURRENCIES.map((c) => (
+              <button key={c} className={`chip ${profile.currency === c ? "on" : ""}`} aria-pressed={profile.currency === c} onClick={() => update({ currency: c })}>
+                {c}
+              </button>
+            ))}
+          </div>
+          {profile.language === "fr" && <p className="muted small">The interface is in English in this early build. Your documents and agents will use French.</p>}
+        </Ask>
+      );
+    case "adaptive": {
+      const { q } = step;
+      const value = profile.details[q.id];
+      const setValue = (v: string) => update({ details: { ...profile.details, [q.id]: v } });
+      return (
+        <Ask title={q.question} hint={<WhyIAsk text={q.why} />}>
+          <Choices options={q.choices.map((c) => ({ value: c, label: c }))} selected={value ? [value] : []} onPick={setValue} />
+          {otherOpen ? (
+            <input autoFocus className="onb-input" placeholder="Your answer" onBlur={(e) => e.target.value && setValue(e.target.value)} onKeyDown={(e) => e.key === "Enter" && onEnter()} />
+          ) : (
+            <button className="chip" onClick={() => setOtherOpen(true)}>
+              Other…
+            </button>
+          )}
+        </Ask>
+      );
+    }
+    case "agreement":
+      return <Agreement profile={profile} floors={floors} setFloors={setFloors} />;
+  }
+}
+
+function Agreement({ profile, floors, setFloors }: { profile: Profile; floors: DepartmentId[]; setFloors(f: DepartmentId[]): void }) {
+  const optional = (Object.keys(DEPARTMENTS) as DepartmentId[]).filter((d) => d !== "board" && d !== "ceo");
+  const toggle = (id: DepartmentId) => setFloors(floors.includes(id) ? floors.filter((f) => f !== id) : [...floors, id]);
+  const work = sortFloors(floors.map((id) => ({ id }))).filter((f) => f.id !== "board" && f.id !== "ceo");
+
+  return (
+    <div className="agreement">
+      <h1 className="title onb-q">Here is what I understood.</h1>
+      <p className="muted">
+        {companyName(profile)} {PACKS[profile.pack].describe}. I'll open {work.length + 2} floors.
+      </p>
+
+      <h2 className="agreement-h">Floors to open</h2>
+      <div className="chips">
+        <span className="chip on fixed">Board (you)</span>
+        <span className="chip on fixed">CEO office</span>
+        {optional.map((id) => (
+          <button key={id} className={`chip ${floors.includes(id) ? "on" : ""}`} aria-pressed={floors.includes(id)} onClick={() => toggle(id)}>
+            {DEPARTMENTS[id].name}
+          </button>
+        ))}
+      </div>
+
+      <h2 className="agreement-h">What I'll do this week</h2>
+      <ul>
+        <li>Prepare a first-week plan and {Math.min(3, work.length)} pieces of real work for you to check.</li>
+        <li>Put every draft on your Approvals desk.</li>
+        <li>Save everything as normal files in your Documents folder, under {PRODUCT_NAME}.</li>
+      </ul>
+
+      <h2 className="agreement-h">What I'll never do without you</h2>
+      <p className="muted">Send, publish, spend, sign, delete for good, create accounts or share personal data.</p>
+    </div>
+  );
+}
+
+function Ask({ title, hint, children }: { title: string; hint?: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <div className="ask">
+      <h1 className="title onb-q">{title}</h1>
+      {hint && <div className="muted ask-hint">{hint}</div>}
+      <div className="ask-body">{children}</div>
+    </div>
+  );
+}
+
+function WhyIAsk({ text }: { text: string }) {
+  const [open, setOpen] = useState(false);
+  return open ? (
+    <span>{text}</span>
+  ) : (
+    <button className="link" onClick={() => setOpen(true)}>
+      Why I ask
+    </button>
+  );
+}
+
+function Choices<T extends string>({ options, selected, onPick }: { options: { value: T; label: string }[]; selected: T[]; onPick(v: T): void }) {
+  return (
+    <div className="choices">
+      {options.map((o) => {
+        const on = selected.includes(o.value);
+        return (
+          <button key={o.value} className={`choice ${on ? "on" : ""}`} aria-pressed={on} onClick={() => onPick(o.value)}>
+            <span className="tick" aria-hidden>
+              {on ? "✓" : ""}
+            </span>
+            {o.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/** N3: the live card, editable at any moment. */
+function Understood({ profile, floors, onEdit }: { profile: Profile; floors: DepartmentId[]; onEdit(kind: Step["kind"]): void }) {
+  const label = <T extends string>(list: { value: T; label: string }[], v: T | null) => list.find((c) => c.value === v)?.label;
+  const facts: [Step["kind"], string | undefined][] = [
+    ["sentence", profile.sentence.trim() || undefined],
+    ["stage", label(STAGES, profile.stage) && `Stage: ${label(STAGES, profile.stage)?.toLowerCase()}`],
+    ["team", label(TEAMS, profile.team)],
+    ["time", profile.timeEaters.length ? `Time goes to ${profile.timeEaters.map((t) => label(TIME_EATERS, t)?.toLowerCase()).join(", ")}` : undefined],
+    ["locale", `${profile.language === "fr" ? "French" : "English"}, ${profile.currency}`],
+  ];
+
+  return (
+    <aside className="understood" aria-label="What I understood">
+      <div className="understood-head">
+        <Mark size={28} />
+        <span>What I understood</span>
+      </div>
+      <button className="understood-name title" onClick={() => onEdit("name")}>
+        {profile.name || <span className="muted">Name not chosen yet</span>}
+      </button>
+      <p className="understood-pack">{profile.sentence ? PACKS[profile.pack].label : "Tell me about the business"}</p>
+      <ul>
+        {facts.map(([kind, text]) =>
+          text ? (
+            <li key={kind}>
+              <button onClick={() => onEdit(kind)}>{text}</button>
+            </li>
+          ) : null,
+        )}
+        {Object.entries(profile.details).map(([k, v]) => (
+          <li key={k} className="muted">
+            {v}
+          </li>
+        ))}
+      </ul>
+      {profile.sentence && (
+        <>
+          <p className="understood-sub">I suggest these floors:</p>
+          <p>
+            {sortFloors(floors.map((id) => ({ id })))
+              .filter((f) => f.id !== "board")
+              .map((f) => DEPARTMENTS[f.id].short)
+              .join(" · ")}
+          </p>
+        </>
+      )}
+      <p className="understood-foot muted">Something wrong? Click it to change it.</p>
+    </aside>
+  );
+}

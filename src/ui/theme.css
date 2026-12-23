@@ -1,0 +1,231 @@
+/* Nexart HQ design tokens. Brand colors come from /brand:
+   night #0F1724, dawn #F3F6F7, sunrise #EC6B2D.
+   Sunrise is used only for "needs you" (PRD 9.4). */
+
+:root {
+  --night: #0f1724;
+  --dawn: #f3f6f7;
+  --sunrise: #ec6b2d;
+  --sunrise-soft: rgba(236, 107, 45, 0.14);
+  --done: #3fa796;
+  --blocked: #d64545;
+
+  --font-ui: "Inter Variable", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-title: "Fraunces Variable", Georgia, serif;
+
+  --radius: 6px;
+  --radius-lg: 10px;
+  --speed: 160ms;
+
+  /* Dark is the default: the building at first light. */
+  --bg: var(--night);
+  --panel: #151f2e;
+  --raised: #1c2839;
+  --line: #273447;
+  --text: var(--dawn);
+  --muted: #94a2b4;
+  --focus: #8fb4ff;
+  --shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+  color-scheme: dark;
+}
+
+:root[data-theme="light"] {
+  --bg: var(--dawn);
+  --panel: #ffffff;
+  --raised: #e9eef1;
+  --line: #d5dce2;
+  --text: var(--night);
+  --muted: #566577;
+  --focus: #2b5fd9;
+  --shadow: 0 12px 32px rgba(15, 23, 36, 0.12);
+  --sunrise-soft: rgba(236, 107, 45, 0.12);
+  color-scheme: light;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-ui);
+  font-size: 14px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+}
+
+h1,
+h2,
+h3 {
+  margin: 0;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.title {
+  font-family: var(--font-title);
+  font-weight: 500;
+  letter-spacing: -0.01em;
+}
+
+button,
+input,
+textarea,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.muted {
+  color: var(--muted);
+}
+
+/* Buttons: one primary per screen (PRD 9.3). */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--raised);
+  cursor: pointer;
+  transition: background var(--speed), border-color var(--speed);
+  white-space: nowrap;
+}
+.btn:hover {
+  border-color: var(--muted);
+}
+.btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.btn-primary {
+  background: var(--text);
+  color: var(--bg);
+  border-color: var(--text);
+  font-weight: 600;
+}
+.btn-primary:hover {
+  opacity: 0.9;
+}
+.btn-ghost {
+  background: transparent;
+  border-color: transparent;
+}
+.btn-ghost:hover {
+  background: var(--raised);
+}
+.btn-small {
+  height: 28px;
+  padding: 0 10px;
+  font-size: 13px;
+}
+
+kbd {
+  font-family: inherit;
+  font-size: 11px;
+  padding: 1px 6px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  color: var(--muted);
+}
+
+.badge {
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 10px;
+  background: var(--sunrise);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+  display: inline-grid;
+  place-items: center;
+}
+
+.card {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+}
+
+.markdown {
+  white-space: pre-wrap;
+  font-size: 13.5px;
+  line-height: 1.6;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Agent drafts rendered from Markdown (ui/Markdown.tsx) */
+.md {
+  font-size: 13.5px;
+  line-height: 1.6;
+}
+.md > * {
+  margin: 0 0 8px;
+}
+.md > :last-child {
+  margin-bottom: 0;
+}
+.md h4 {
+  font-size: 14px;
+}
+.md ul,
+.md ol {
+  padding-left: 20px;
+}
+.md blockquote {
+  margin-left: 0;
+  padding: 6px 12px;
+  border-left: 3px solid var(--line);
+  background: var(--panel);
+  border-radius: 0 var(--radius) var(--radius) 0;
+}
+.md blockquote p {
+  margin: 0;
+}
+.md table {
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.md th,
+.md td {
+  text-align: left;
+  padding: 4px 10px;
+  border-bottom: 1px solid var(--line);
+}

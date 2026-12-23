@@ -1,0 +1,276 @@
+.onb {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  /* Empty land just before sunrise. */
+  background:
+    radial-gradient(120% 60% at 50% 115%, rgba(236, 107, 45, 0.16), transparent 60%),
+    var(--bg);
+}
+
+.onb-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 20px 32px;
+}
+
+.onb-brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.hq {
+  font-weight: 700;
+  font-size: 12px;
+  letter-spacing: 0.12em;
+  color: var(--muted);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 1px 6px;
+}
+
+.onb-body {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  gap: 32px;
+  max-width: 1040px;
+  width: 100%;
+  margin: 0 auto;
+  padding: 24px 32px 40px;
+}
+
+.onb-ask {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.ask,
+.agreement {
+  flex: 1;
+  overflow: auto;
+  padding-top: 6vh;
+}
+
+.onb-q {
+  font-size: 34px;
+  margin-bottom: 8px;
+}
+
+.ask-hint {
+  margin-bottom: 20px;
+}
+
+.ask-body {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-width: 560px;
+}
+
+.onb-input {
+  width: 100%;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel);
+  font-size: 16px;
+}
+
+.onb-sentence {
+  min-height: 96px;
+  resize: vertical;
+  font-size: 18px;
+}
+
+.choices {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-width: 420px;
+}
+
+.choice {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color var(--speed);
+}
+.choice:hover {
+  border-color: var(--muted);
+}
+.choice.on {
+  border-color: var(--text);
+}
+.tick {
+  width: 18px;
+  height: 18px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  display: grid;
+  place-items: center;
+  font-size: 12px;
+}
+.choice.on .tick {
+  background: var(--text);
+  color: var(--bg);
+  border-color: var(--text);
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.chip {
+  padding: 5px 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: transparent;
+  cursor: pointer;
+  font-size: 13px;
+  align-self: flex-start;
+}
+.chip:hover {
+  border-color: var(--muted);
+}
+.chip.on {
+  background: var(--raised);
+  border-color: var(--text);
+}
+.chip.fixed {
+  cursor: default;
+  opacity: 0.8;
+}
+
+.link {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: var(--muted);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.small {
+  font-size: 12.5px;
+}
+
+.agreement ul {
+  margin: 0;
+  padding-left: 18px;
+}
+.agreement-h {
+  font-size: 13px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+  margin: 24px 0 10px;
+}
+
+.onb-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
+}
+.onb-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.onb-dots {
+  display: flex;
+  gap: 6px;
+}
+.onb-dots span {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--line);
+}
+.onb-dots span.on {
+  background: var(--text);
+}
+
+.understood {
+  align-self: start;
+  margin-top: 6vh;
+  padding: 20px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--panel);
+  box-shadow: var(--shadow);
+}
+.understood-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin-bottom: 16px;
+}
+.understood-name {
+  display: block;
+  font-size: 22px;
+  background: none;
+  border: 0;
+  padding: 0;
+  text-align: left;
+  cursor: pointer;
+}
+.understood-pack {
+  margin: 2px 0 12px;
+  color: var(--muted);
+}
+.understood ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.understood li button {
+  background: none;
+  border: 0;
+  padding: 0;
+  text-align: left;
+  cursor: pointer;
+}
+.understood li button:hover {
+  text-decoration: underline;
+}
+.understood-sub {
+  margin: 16px 0 2px;
+  color: var(--muted);
+}
+.understood-foot {
+  margin: 16px 0 0;
+  font-size: 12.5px;
+}
+
+@media (max-width: 900px) {
+  .onb-body {
+    grid-template-columns: 1fr;
+  }
+  .understood {
+    display: none;
+  }
+}

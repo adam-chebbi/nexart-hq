@@ -1,0 +1,33 @@
+/// <reference types="vitest/config" />
+import { defineConfig } from "vite";
+import react from "@vitejs/plugin-react";
+import { fileURLToPath } from "node:url";
+import process from "node:process";
+
+const host = process.env.TAURI_DEV_HOST;
+// The logo and brand files live in ../brand and are imported from there,
+// so that folder stays the single source of truth.
+const brandDir = fileURLToPath(new URL("../brand", import.meta.url));
+
+export default defineConfig(() => ({
+  plugins: [react()],
+  resolve: {
+    alias: { "@brand": brandDir },
+  },
+  clearScreen: false,
+  server: {
+    port: 1420,
+    strictPort: true,
+    host: host || false,
+    hmr: host ? { protocol: "ws", host, port: 1421 } : undefined,
+    fs: { allow: [".", brandDir] },
+    watch: { ignored: ["**/src-tauri/**"] },
+  },
+  build: {
+    chunkSizeWarningLimit: 1000,
+  },
+  test: {
+    environment: "node",
+    include: ["src/**/*.test.ts"],
+  },
+}));
