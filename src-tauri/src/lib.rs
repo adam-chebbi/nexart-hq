@@ -1,6 +1,10 @@
 mod ai;
+mod clients;
+mod crypt;
 mod saver;
 mod skills;
+mod social;
+mod store;
 mod workspace;
 
 use std::fs;
@@ -20,6 +24,17 @@ const COMPANIES_DIR: &str = "Nexart HQ";
 /// One lock around every write so two commands never edit the folder at once.
 struct AppState {
     lock: Mutex<()>,
+    /// The key of the open company while it is unlocked. Never written to disk
+    /// unless the user asks to remember it in the system vault.
+    key: Mutex<Option<crypt::Lock>>,
+}
+
+const VAULT_SERVICE: &str = "Nexart HQ";
+
+/// Vault entry for a remembered company key, named after a hash of its folder.
+fn key_entry(root: &std::path::Path) -> Result<keyring::Entry, String> {
+    let id = saver::cache_key("lock", "", &root.to_string_lossy(), &[]);
+    keyring::Entry::new(VAULT_SERVICE, &format!("company-key-{}", &id[..16])).map_err(|e| e.to_string())
 }
 
 fn pointer_path(app: &AppHandle) -> Result<PathBuf, String> {
@@ -36,7 +51,22 @@ fn current(app: &AppHandle) -> Result<Option<Workspace>, String> {
     let pointer = pointer_path(app)?;
     let Ok(text) = fs::read_to_string(pointer) else { return Ok(None) };
     let ws = Workspace::open(PathBuf::from(text.trim()));
-    Ok(ws.exists().then_some(ws))
+    if !ws.exists() {
+        return Ok(None);
+    }
+    let state = app.state::<AppState>();
+    let mut key = state.key.lock().map_err(|e| e.to_string())?;
+    if ws.is_encrypted() && key.is_none() {
+        // A key remembered on this computer opens the company without asking.
+        if let Ok(saved) = key_entry(ws.root()).and_then(|e| e.get_password().map_err(|e| e.to_string()))
+            && let Some(lock) = crypt::Lock::from_b64(&saved)
+            && ws.lock_file().and_then(|f| crypt::verify(&f, &lock)).is_ok()
+        {
+            *key = Some(lock);
+        }
+    }
+    let lock = if ws.is_encrypted() { key.clone() } else { None };
+    Ok(Some(ws.with_lock(lock)))
 }
 
 fn require(app: &AppHandle) -> Result<Workspace, String> {
@@ -262,13 +292,13 @@ async fn ai_chat(
 
     if let Some(ws) = &ws {
         let data = ws.data_dir();
-        let used: i64 = saver::read_usage(&data, workspace::now_ms().saturating_sub(saver::WINDOW_MS))
+        let used: i64 = saver::read_usage(&data, workspace::now_ms().saturating_sub(saver::WINDOW_MS), ws.lock())
             .iter()
             .map(|u| u.input_tokens + u.output_tokens)
             .sum();
         saver::check_budget(used, settings.budget)?;
 
-        let hit = if fresh.unwrap_or(false) { None } else { saver::cache_get(&data, &key, workspace::now_ms()) };
+        let hit = if fresh.unwrap_or(false) { None } else { saver::cache_get(&data, &key, workspace::now_ms(), ws.lock()) };
         if let Some(mut hit) = hit {
             hit.cached = true;
             let full = hit.input_tokens.unwrap_or(baseline) + hit.output_tokens.unwrap_or(0);
@@ -280,7 +310,7 @@ async fn ai_chat(
                 baseline_tokens: full,
                 cached: true,
                 ..Default::default()
-            })?;
+            }, ws.lock())?;
             ws.log_ai_call(dept, name, &hit.model, Some(0))?;
             return Ok(hit);
         }
@@ -313,8 +343,8 @@ async fn ai_chat(
             output_tokens: o,
             baseline_tokens: baseline.max(i),
             cached: false,
-        })?;
-        saver::cache_put(&data, &key, &reply, workspace::now_ms())?;
+        }, ws.lock())?;
+        saver::cache_put(&data, &key, &reply, workspace::now_ms(), ws.lock())?;
         let tokens = match (reply.input_tokens, reply.output_tokens) {
             (Some(i), Some(o)) => Some(i + o),
             _ => None,
@@ -352,7 +382,7 @@ fn usage_summary(app: AppHandle) -> Result<saver::Summary, String> {
     let budget = ai::load_settings(&config_dir(&app)?).budget;
     let since = workspace::now_ms().saturating_sub(saver::WINDOW_MS);
     let lines = match current(&app)? {
-        Some(ws) => saver::read_usage(&ws.data_dir(), since),
+        Some(ws) => saver::read_usage(&ws.data_dir(), since, ws.lock()),
         None => vec![],
     };
     Ok(saver::summarize(&lines, since, budget))
@@ -378,10 +408,412 @@ fn backup_restore(app: AppHandle, state: State<AppState>, day: u64) -> Result<Sn
     ws.snapshot()
 }
 
+// ---------- Social Desk (PRD 10.9) ----------
+
+fn new_post_id() -> String {
+    format!("post-{}", workspace::now_ms())
+}
+
+#[tauri::command]
+fn social_save(app: AppHandle, state: State<AppState>, post: social::PostInput) -> Result<Snapshot, String> {
+    let _guard = state.lock.lock().map_err(|e| e.to_string())?;
+    social::check(&post)?;
+    let ws = require(&app)?;
+    let mut st = ws.load_state()?;
+    let title = if post.title.trim().is_empty() { post.text.chars().take(40).collect() } else { post.title.trim().to_string() };
+    let saved = match post.id.as_deref().and_then(|id| st.posts.iter_mut().find(|p| p.id == id)) {
+        Some(p) => {
+            let changed = p.text != post.text || p.variants != post.variants || p.networks != post.networks;
+            if changed && !p.published.is_empty() {
+                return Err("This post is already published somewhere. Make a copy to change it.".into());
+            }
+            // An approval is for the exact final text.
+            if changed {
+                p.status = social::PostStatus::Draft;
+            }
+            p.title = title;
+            p.text = post.text;
+            p.variants = post.variants;
+            p.networks = post.networks;
+            p.date = post.date;
+            p.time = post.time;
+            p.title.clone()
+        }
+        None => {
+            st.posts.push(social::Post {
+                id: new_post_id(),
+                title: title.clone(),
+                text: post.text,
+                variants: post.variants,
+                networks: post.networks,
+                date: post.date,
+                time: post.time,
+                status: social::PostStatus::Draft,
+                published: Default::default(),
+                created_at: workspace::now_ms(),
+            });
+            title
+        }
+    };
+    ws.save_state(&st)?;
+    ws.append_event("post_saved", Some("marketing"), &format!("Post planned: {saved}"))?;
+    ws.snapshot()
+}
+
+#[tauri::command]
+fn social_delete(app: AppHandle, state: State<AppState>, id: String) -> Result<Snapshot, String> {
+    let _guard = state.lock.lock().map_err(|e| e.to_string())?;
+    let ws = require(&app)?;
+    let mut st = ws.load_state()?;
+    let post = st.posts.iter().find(|p| p.id == id).cloned().ok_or("That post is not there.")?;
+    st.posts.retain(|p| p.id != id);
+    ws.save_state(&st)?;
+    ws.append_event("post_deleted", Some("marketing"), &format!("Post removed from the plan: {}", post.title))?;
+    ws.snapshot()
+}
+
+/// M4: approve one post or a whole week in one click. Posts with a text
+/// over a network's limit are refused, by name.
+#[tauri::command]
+fn social_approve(app: AppHandle, state: State<AppState>, ids: Vec<String>) -> Result<Snapshot, String> {
+    let _guard = state.lock.lock().map_err(|e| e.to_string())?;
+    let ws = require(&app)?;
+    let mut st = ws.load_state()?;
+    let mut problems = Vec::new();
+    let mut approved = 0;
+    for p in st.posts.iter_mut().filter(|p| ids.contains(&p.id) && p.status == social::PostStatus::Draft) {
+        let long = social::too_long(p);
+        if long.is_empty() {
+            p.status = social::PostStatus::Approved;
+            approved += 1;
+        } else {
+            problems.push(format!("\"{}\" is too long for {}", p.title, long.join(", ")));
+        }
+    }
+    ws.save_state(&st)?;
+    if approved > 0 {
+        ws.append_event("post_approved", Some("marketing"), &format!("You approved {approved} {}", if approved == 1 { "post" } else { "posts" }))?;
+    }
+    if !problems.is_empty() {
+        return Err(format!("{}. Shorten them, then approve again.", problems.join("; ")));
+    }
+    ws.snapshot()
+}
+
+fn mark_published(app: &AppHandle, id: &str, network_id: &str, record: social::Published) -> Result<Snapshot, String> {
+    let state = app.state::<AppState>();
+    let _guard = state.lock.lock().map_err(|e| e.to_string())?;
+    let ws = require(app)?;
+    let mut st = ws.load_state()?;
+    let post = st.posts.iter_mut().find(|p| p.id == id).ok_or("That post is not there.")?;
+    let how = record.how.clone();
+    post.published.insert(network_id.into(), record);
+    let title = post.title.clone();
+    ws.save_state(&st)?;
+    let name = social::network(network_id)?.name;
+    ws.append_event("post_published", Some("marketing"), &format!("Published on {name} ({how}): {title}"))?;
+    ws.snapshot()
+}
+
+/// Assisted publishing: the user pressed Publish on the network's own page.
+#[tauri::command]
+fn social_mark_published(app: AppHandle, id: String, network: String) -> Result<Snapshot, String> {
+    let ws = require(&app)?;
+    let post = ws.load_state()?.posts.into_iter().find(|p| p.id == id).ok_or("That post is not there.")?;
+    if post.status != social::PostStatus::Approved {
+        return Err("Approve the post first.".into());
+    }
+    mark_published(&app, &id, &network, social::Published { at: workspace::now_ms(), how: "assisted".into(), url: None })
+}
+
+/// Direct publishing (Bluesky, Mastodon), only for an approved post.
+#[tauri::command]
+async fn social_publish(app: AppHandle, ai_state: State<'_, AiState>, id: String, network: String) -> Result<Snapshot, String> {
+    if ai_state.stopped.load(Ordering::SeqCst) {
+        return Err("Work is stopped. Press \"Resume AI\" first.".into());
+    }
+    let ws = require(&app)?;
+    let post = ws.load_state()?.posts.into_iter().find(|p| p.id == id).ok_or("That post is not there.")?;
+    let record = social::publish(&ai_state.http, &post, &network, workspace::now_ms()).await?;
+    mark_published(&app, &id, &network, record)
+}
+
+#[tauri::command]
+fn social_accounts() -> std::collections::BTreeMap<String, String> {
+    social::accounts()
+}
+
+#[tauri::command]
+fn social_connect(network: String, who: String, secret: String) -> Result<std::collections::BTreeMap<String, String>, String> {
+    social::connect(&network, &who, &secret)?;
+    Ok(social::accounts())
+}
+
+#[tauri::command]
+fn social_disconnect(network: String) -> Result<std::collections::BTreeMap<String, String>, String> {
+    social::disconnect(&network)?;
+    Ok(social::accounts())
+}
+
+// ---------- clients (PRD 10.6) ----------
+
+#[tauri::command]
+async fn clients_search(ai_state: State<'_, AiState>, query: clients::Query) -> Result<Vec<clients::Lead>, String> {
+    clients::search(&ai_state.http, &query, workspace::now_ms()).await
+}
+
+#[tauri::command]
+fn clients_save(app: AppHandle, state: State<AppState>, leads: Vec<clients::Lead>) -> Result<Snapshot, String> {
+    let _guard = state.lock.lock().map_err(|e| e.to_string())?;
+    let ws = require(&app)?;
+    let mut st = ws.load_state()?;
+    let added = clients::merge(&mut st.leads, leads);
+    ws.save_state(&st)?;
+    ws.append_event("leads_saved", Some("sales"), &format!("{added} new potential clients saved, with their source"))?;
+    ws.snapshot()
+}
+
+#[tauri::command]
+fn clients_update(app: AppHandle, state: State<AppState>, id: String, status: clients::LeadStatus, notes: String) -> Result<Snapshot, String> {
+    let _guard = state.lock.lock().map_err(|e| e.to_string())?;
+    let ws = require(&app)?;
+    let mut st = ws.load_state()?;
+    let lead = st.leads.iter_mut().find(|l| l.id == id).ok_or("That business is not in the list.")?;
+    lead.status = status;
+    lead.notes = notes;
+    ws.save_state(&st)?;
+    ws.snapshot()
+}
+
+/// Permanent: no command lifts an opt-out (PRD 10.6).
+#[tauri::command]
+fn clients_opt_out(app: AppHandle, state: State<AppState>, id: String) -> Result<Snapshot, String> {
+    let _guard = state.lock.lock().map_err(|e| e.to_string())?;
+    let ws = require(&app)?;
+    let mut st = ws.load_state()?;
+    let lead = st.leads.iter_mut().find(|l| l.id == id).ok_or("That business is not in the list.")?;
+    lead.opted_out = true;
+    lead.status = clients::LeadStatus::No;
+    let name = lead.name.clone();
+    ws.save_state(&st)?;
+    ws.append_event("lead_opted_out", Some("sales"), &format!("{name} will not be contacted again"))?;
+    ws.snapshot()
+}
+
+// ---------- Skill Store (PRD 12) ----------
+
+#[tauri::command]
+async fn store_catalog(app: AppHandle, ai_state: State<'_, AiState>) -> Result<store::StoreCatalog, String> {
+    let dir = config_dir(&app)?;
+    let extra = ai::load_settings(&dir).store_url;
+    store::load(&ai_state.http, &dir, extra.as_deref()).await
+}
+
+#[tauri::command]
+async fn store_preview(app: AppHandle, ai_state: State<'_, AiState>, id: String) -> Result<String, String> {
+    let catalog = store_catalog(app, ai_state.clone()).await?;
+    let skill = catalog.skills.iter().find(|s| s.entry.id == id).ok_or("That skill is not in the store.")?;
+    let text = store::download(&ai_state.http, &catalog.source, skill).await?;
+    Ok(skills::body(&text).to_string())
+}
+
+/// Records an installed skill in the company state and the log.
+fn record_skill(app: &AppHandle, rec: skills::InstalledSkill, updated: bool) -> Result<Snapshot, String> {
+    let state = app.state::<AppState>();
+    let _guard = state.lock.lock().map_err(|e| e.to_string())?;
+    let ws = require(app)?;
+    let mut st = ws.load_state()?;
+    st.skills.retain(|s| s.id != rec.id);
+    st.skills.push(rec.clone());
+    ws.save_state(&st)?;
+    let verb = if updated { "Updated" } else { "Learned" };
+    ws.append_event("skill_installed", Some(&rec.department), &format!("{verb} \"{}\" (version {}, from {})", rec.title, rec.version, rec.source))?;
+    ws.snapshot()
+}
+
+/// Installs or updates one skill from the store, after the checksum matches.
+#[tauri::command]
+async fn store_install(app: AppHandle, ai_state: State<'_, AiState>, id: String) -> Result<Snapshot, String> {
+    let catalog = store_catalog(app.clone(), ai_state.clone()).await?;
+    let skill = catalog.skills.iter().find(|s| s.entry.id == id).ok_or("That skill is not in the store.")?;
+    let text = store::download(&ai_state.http, &catalog.source, skill).await?;
+    let ws = require(&app)?;
+    let current = ws.load_state()?.skills.into_iter().find(|s| s.id == id);
+    let source = if catalog.verified { "store" } else { "unverified store" };
+    let rec = skills::install_text(ws.root(), &skill.entry, &text, workspace::now_ms(), source, current.as_ref())?;
+    record_skill(&app, rec, current.is_some())
+}
+
+#[tauri::command]
+async fn skill_link_preview(ai_state: State<'_, AiState>, url: String) -> Result<store::LinkPreview, String> {
+    store::preview_link(&ai_state.http, &url).await
+}
+
+/// S9: installs a skill from a link, only if the text is exactly the one the
+/// user read (same checksum) and the scan found nothing.
+#[tauri::command]
+async fn skill_link_install(app: AppHandle, ai_state: State<'_, AiState>, url: String, sha256: String, department: String) -> Result<Snapshot, String> {
+    let p = store::preview_link(&ai_state.http, &url).await?;
+    if p.sha256 != sha256 {
+        return Err("The file at that link changed after you read it. Read it again before installing.".into());
+    }
+    if !p.risks.is_empty() {
+        return Err(format!("This skill was blocked: it {}.", p.risks.join(", ")));
+    }
+    let ws = require(&app)?;
+    let st = ws.load_state()?;
+    if !st.departments.iter().any(|d| d.id == department) {
+        return Err("Choose a floor that is open in this company.".into());
+    }
+    let current = st.skills.into_iter().find(|s| s.id == p.id);
+    let entry = CatalogEntry {
+        id: p.id.clone(),
+        title: p.title.clone(),
+        description: p.description.clone(),
+        department,
+        version: "link".into(),
+        level: "text".into(),
+        author: url.split('/').nth(2).unwrap_or("unknown").to_string(),
+        bytes: p.text.len() as u64,
+        sha256: p.sha256.clone(),
+    };
+    let rec = skills::install_text(ws.root(), &entry, &p.text, workspace::now_ms(), "link", current.as_ref())?;
+    record_skill(&app, rec, current.is_some())
+}
+
+#[tauri::command]
+fn skill_rollback(app: AppHandle, state: State<AppState>, id: String) -> Result<Snapshot, String> {
+    let _guard = state.lock.lock().map_err(|e| e.to_string())?;
+    let ws = require(&app)?;
+    let mut st = ws.load_state()?;
+    let pos = st.skills.iter().position(|s| s.id == id).ok_or("That skill is not installed.")?;
+    let back = skills::rollback(ws.root(), &st.skills[pos])?;
+    let (title, version, dept) = (back.title.clone(), back.version.clone(), back.department.clone());
+    st.skills[pos] = back;
+    ws.save_state(&st)?;
+    ws.append_event("skill_installed", Some(&dept), &format!("Went back to \"{title}\" version {version}"))?;
+    ws.snapshot()
+}
+
+// ---------- signed updates (PRD X7) ----------
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct UpdateInfo {
+    version: String,
+    current: String,
+    notes: Option<String>,
+    date: Option<String>,
+}
+
+fn updater(app: &AppHandle) -> Result<tauri_plugin_updater::Updater, String> {
+    use tauri_plugin_updater::UpdaterExt;
+    let url = option_env!("NEXART_UPDATE_URL").filter(|u| !u.is_empty()).ok_or("Updates are not set up in this build. Install new versions from the download page.")?;
+    let url = tauri::Url::parse(url).map_err(|e| e.to_string())?;
+    app.updater_builder().endpoints(vec![url]).map_err(|e| e.to_string())?.build().map_err(|e| e.to_string())
+}
+
+/// Asks the release server for a newer version. The update file must be
+/// signed with the key whose public half is built into the app.
+#[tauri::command]
+async fn update_check(app: AppHandle) -> Result<Option<UpdateInfo>, String> {
+    let found = updater(&app)?.check().await.map_err(|e| format!("Could not check for updates: {e}"))?;
+    Ok(found.map(|u| UpdateInfo { version: u.version.clone(), current: u.current_version.clone(), notes: u.body.clone(), date: u.date.map(|d| d.to_string()) }))
+}
+
+/// Downloads, checks the signature, installs and restarts. Company files are
+/// not touched by an update.
+#[tauri::command]
+async fn update_install(app: AppHandle) -> Result<(), String> {
+    let update = updater(&app)?.check().await.map_err(|e| e.to_string())?.ok_or("Nexart HQ is up to date.")?;
+    update.download_and_install(|_, _| {}, || {}).await.map_err(|e| format!("The update was not installed: {e}"))?;
+    app.restart();
+}
+
+// ---------- password lock (PRD X9) ----------
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct LockStatus {
+    /// A company is open (the pointer leads to a company folder).
+    open: bool,
+    encrypted: bool,
+    unlocked: bool,
+    remembered: bool,
+    name: Option<String>,
+}
+
+#[tauri::command]
+fn lock_status(app: AppHandle) -> Result<LockStatus, String> {
+    let Some(ws) = current(&app)? else {
+        return Ok(LockStatus { open: false, encrypted: false, unlocked: false, remembered: false, name: None });
+    };
+    let remembered = key_entry(ws.root()).map(|e| e.get_password().is_ok()).unwrap_or(false);
+    Ok(LockStatus {
+        open: true,
+        encrypted: ws.is_encrypted(),
+        unlocked: !ws.is_encrypted() || ws.lock().is_some(),
+        remembered,
+        name: ws.root().file_name().map(|n| n.to_string_lossy().into_owned()),
+    })
+}
+
+fn remember(ws: &Workspace, lock: &crypt::Lock, yes: bool) -> Result<(), String> {
+    let entry = key_entry(ws.root())?;
+    if yes {
+        entry.set_password(&lock.raw_b64()).map_err(|e| e.to_string())
+    } else {
+        match entry.delete_credential() {
+            Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
+            Err(e) => Err(e.to_string()),
+        }
+    }
+}
+
+#[tauri::command]
+fn lock_unlock(app: AppHandle, state: State<AppState>, password: String, remember_here: bool) -> Result<Snapshot, String> {
+    let ws = require(&app)?;
+    let lock = crypt::unlock(&ws.lock_file()?, &password)?;
+    remember(&ws, &lock, remember_here)?;
+    *state.key.lock().map_err(|e| e.to_string())? = Some(lock.clone());
+    ws.with_lock(Some(lock)).snapshot()
+}
+
+#[tauri::command]
+fn lock_enable(app: AppHandle, state: State<AppState>, password: String, remember_here: bool) -> Result<Snapshot, String> {
+    let _guard = state.lock.lock().map_err(|e| e.to_string())?;
+    let mut ws = require(&app)?;
+    let lock = ws.enable_lock(&password)?;
+    remember(&ws, &lock, remember_here)?;
+    *state.key.lock().map_err(|e| e.to_string())? = Some(lock);
+    ws.snapshot()
+}
+
+#[tauri::command]
+fn lock_disable(app: AppHandle, state: State<AppState>, password: String) -> Result<Snapshot, String> {
+    let _guard = state.lock.lock().map_err(|e| e.to_string())?;
+    let mut ws = require(&app)?;
+    ws.disable_lock(&password)?;
+    let _ = remember(&ws, &crypt::Lock::from_raw([0; 32]), false);
+    *state.key.lock().map_err(|e| e.to_string())? = None;
+    ws.snapshot()
+}
+
+/// Locks the app now: forgets the key in memory (and on this computer).
+#[tauri::command]
+fn lock_now(app: AppHandle, state: State<AppState>) -> Result<(), String> {
+    if let Some(ws) = current(&app)? {
+        let _ = remember(&ws, &crypt::Lock::from_raw([0; 32]), false);
+    }
+    *state.key.lock().map_err(|e| e.to_string())? = None;
+    Ok(())
+}
+
 /// Closes the company in the app. Never deletes files: the folder stays
 /// where it is and can be opened again.
 #[tauri::command]
-fn close_company(app: AppHandle) -> Result<(), String> {
+fn close_company(app: AppHandle, state: State<AppState>) -> Result<(), String> {
+    *state.key.lock().map_err(|e| e.to_string())? = None;
     let pointer = pointer_path(&app)?;
     if pointer.exists() {
         fs::remove_file(pointer).map_err(|e| e.to_string())?;
@@ -410,7 +842,8 @@ fn reveal(app: AppHandle, relative: Option<String>) -> Result<(), String> {
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
-        .manage(AppState { lock: Mutex::new(()) })
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .manage(AppState { lock: Mutex::new(()), key: Mutex::new(None) })
         .manage(AiState::new())
         .invoke_handler(tauri::generate_handler![
             load_company,
@@ -436,7 +869,32 @@ pub fn run() {
             usage_summary,
             cache_clear,
             backups_list,
-            backup_restore
+            backup_restore,
+            lock_status,
+            lock_unlock,
+            lock_enable,
+            lock_disable,
+            lock_now,
+            store_catalog,
+            store_preview,
+            store_install,
+            skill_link_preview,
+            skill_link_install,
+            skill_rollback,
+            update_check,
+            update_install,
+            social_save,
+            social_delete,
+            social_approve,
+            social_mark_published,
+            social_publish,
+            social_accounts,
+            social_connect,
+            social_disconnect,
+            clients_search,
+            clients_save,
+            clients_update,
+            clients_opt_out
         ])
         .run(tauri::generate_context!())
         .expect("error while running Nexart HQ");

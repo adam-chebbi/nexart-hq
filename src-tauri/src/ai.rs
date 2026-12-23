@@ -82,6 +82,9 @@ pub struct Settings {
     /// Most tokens allowed in any 30 days; none means no limit (PRD K2).
     #[serde(default)]
     pub budget: Option<i64>,
+    /// An extra Skill Store address the user added (https only).
+    #[serde(default)]
+    pub store_url: Option<String>,
 }
 
 fn yes() -> bool {
@@ -90,7 +93,7 @@ fn yes() -> bool {
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { free_only: true, provider: None, model: None, urls: BTreeMap::new(), saver: Default::default(), budget: None }
+        Self { free_only: true, provider: None, model: None, urls: BTreeMap::new(), saver: Default::default(), budget: None, store_url: None }
     }
 }
 
@@ -182,6 +185,11 @@ pub fn save_settings(dir: &Path, s: &Settings) -> Result<(), String> {
         if !url.is_empty() {
             check_url(id, url)?;
         }
+    }
+    if let Some(u) = s.store_url.as_deref().filter(|u| !u.trim().is_empty())
+        && !u.trim().starts_with("https://")
+    {
+        return Err("The store address must start with https://".into());
     }
     fs::create_dir_all(dir).map_err(err)?;
     fs::write(dir.join(SETTINGS_FILE), serde_json::to_string_pretty(s).map_err(err)?).map_err(err)

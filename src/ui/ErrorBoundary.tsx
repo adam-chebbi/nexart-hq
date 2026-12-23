@@ -1,4 +1,5 @@
 import { Component, type ReactNode } from "react";
+import { t } from "../i18n";
 
 interface Props {
   children: ReactNode;
@@ -24,13 +25,13 @@ export class ErrorBoundary extends Component<Props, { error: Error | null }> {
     return (
       <div className="page">
         <div className="card panel-warn" role="alert" style={{ padding: 20, maxWidth: 560 }}>
-          <h2 className="title">This screen ran into a problem</h2>
-          <p>Your company files are safe: every change is saved before it is shown. Try the screen again, or switch to another one.</p>
+          <h2 className="title">{t("This screen ran into a problem")}</h2>
+          <p>{t("Your company files are safe: every change is saved before it is shown. Try the screen again, or switch to another one.")}</p>
           <p className="muted small">
             <code>{this.state.error.message}</code>
           </p>
           <button className="btn btn-primary" onClick={() => this.setState({ error: null })}>
-            Try again
+            {t("Try again")}
           </button>
         </div>
       </div>

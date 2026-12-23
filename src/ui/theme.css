@@ -235,3 +235,35 @@ kbd {
   padding: 4px 10px;
   border-bottom: 1px solid var(--line);
 }
+
+.unlock {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+}
+.unlock-card {
+  width: min(420px, 100%);
+  padding: 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.unlock-card h1 {
+  margin: 0;
+}
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.field input,
+.field select,
+.field textarea {
+  width: 100%;
+}
+.check {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+}

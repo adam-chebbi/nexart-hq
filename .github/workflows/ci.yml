@@ -29,6 +29,8 @@ jobs:
       - run: pnpm skills
       - name: Skill catalog is up to date
         run: git diff --exit-code skills/catalog.json
+      - name: Skill Store catalog is signed and matches its files
+        run: node scripts/build-store.mjs --check
       - run: pnpm build
 
   core:

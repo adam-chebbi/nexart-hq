@@ -1,110 +1,355 @@
 import { useEffect, useMemo, useState } from "react";
 import { backend } from "../backend";
 import { DEPARTMENTS } from "../domain/departments";
-import type { CatalogSkill, DepartmentId } from "../domain/types";
+import type { CatalogSkill, DepartmentId, InstalledSkill, LinkPreview, StoreCatalog } from "../domain/types";
+import { t } from "../i18n";
 import { floors, skillsFor, useStore } from "../store";
 import { Markdown } from "../ui/Markdown";
 import "./skills.css";
 
+// Known messages are translated; others (from providers or the system) are shown as they come.
+const message = (e: unknown) => t(e instanceof Error ? e.message : String(e));
+type Tab = "installed" | "store" | "link";
+
 /**
  * Skills (PRD 12): what each floor knows how to do. The starter set ships
- * with the app; each one is checked against its checksum and scanned before
- * it is copied into the company's skills/ folder.
+ * with the app; the Skill Store adds more from a signed catalog; any other
+ * link is shown in full before it can be installed.
  */
 export function SkillsScreen() {
-  const { snapshot, apply } = useStore();
-  const [catalog, setCatalog] = useState<CatalogSkill[]>([]);
-  const [preview, setPreview] = useState<{ id: string; text: string } | null>(null);
-  const [filter, setFilter] = useState<DepartmentId | "all">("all");
-
-  useEffect(() => {
-    backend.skillsCatalog().then(setCatalog, () => setCatalog([]));
-  }, []);
-
-  const open = useMemo(() => floors(snapshot).filter((f) => f.id !== "board"), [snapshot]);
+  const [tab, setTab] = useState<Tab>("installed");
+  const { snapshot } = useStore();
   if (!snapshot) return null;
-  const installed = skillsFor(snapshot);
-  const isInstalled = (id: string) => installed.some((s) => s.id === id);
-  const shown = catalog.filter((c) => filter === "all" || c.department === filter);
-  const openIds = open.map((f) => f.id as DepartmentId);
-
-  const show = async (id: string) => {
-    if (preview?.id === id) return setPreview(null);
-    const text = await backend.skillRead(id).catch((e: unknown) => (e instanceof Error ? e.message : String(e)));
-    setPreview({ id, text });
-  };
-
+  const n = skillsFor(snapshot).length;
   return (
     <div className="page">
       <header className="page-head">
         <div>
-          <h1 className="title page-title">Skills</h1>
-          <p className="muted">
-            Each skill teaches one floor one job. {installed.length} installed in <code className="path">skills/</code>. Agents see one line per skill and read
-            the full text of only the one a request needs, which keeps requests small.
-          </p>
+          <h1 className="title page-title">{t("Skills")}</h1>
+          <p className="muted">{t("Each skill teaches one floor one job. Agents see one line per skill and read the full text of only the one a request needs.")}</p>
         </div>
-        <label className="small">
-          Floor{" "}
-          <select value={filter} onChange={(e) => setFilter(e.target.value as DepartmentId | "all")}>
-            <option value="all">All floors</option>
-            {(Object.keys(DEPARTMENTS) as DepartmentId[])
-              .filter((id) => id !== "board")
-              .map((id) => (
-                <option key={id} value={id}>
-                  {DEPARTMENTS[id].name}
-                </option>
-              ))}
-          </select>
-        </label>
+        <div className="tabs" role="tablist">
+          {(
+            [
+              ["installed", t("Installed ({n})", { n })],
+              ["store", t("Skill Store")],
+              ["link", t("From a link")],
+            ] as [Tab, string][]
+          ).map(([id, label]) => (
+            <button key={id} role="tab" aria-selected={tab === id} className={`btn btn-small ${tab === id ? "on" : "btn-ghost"}`} onClick={() => setTab(id)}>
+              {label}
+            </button>
+          ))}
+        </div>
       </header>
+      {tab === "installed" && <Installed />}
+      {tab === "store" && <Store />}
+      {tab === "link" && <FromLink />}
+    </div>
+  );
+}
 
+function FloorFilter({ value, onChange }: { value: DepartmentId | "all"; onChange(v: DepartmentId | "all"): void }) {
+  return (
+    <label className="small">
+      {t("Floor")}{" "}
+      <select value={value} onChange={(e) => onChange(e.target.value as DepartmentId | "all")}>
+        <option value="all">{t("All floors")}</option>
+        {(Object.keys(DEPARTMENTS) as DepartmentId[])
+          .filter((id) => id !== "board")
+          .map((id) => (
+            <option key={id} value={id}>
+              {t(DEPARTMENTS[id].name)}
+            </option>
+          ))}
+      </select>
+    </label>
+  );
+}
+
+const SOURCE: Record<string, string> = {
+  bundled: "Comes with the app",
+  store: "Skill Store, signed",
+  "unverified store": "Unverified store",
+  link: "From a link, unverified",
+};
+
+function SkillCard(props: {
+  c: CatalogSkill;
+  installed: InstalledSkill | undefined;
+  floorOpen: boolean;
+  preview: string | null;
+  onPreview(): void;
+  onInstall(): void;
+  extra?: React.ReactNode;
+}) {
+  const { c, installed } = props;
+  const { apply } = useStore();
+  const update = installed && installed.sha256 !== c.sha256;
+  return (
+    <li className={`card skill ${installed ? "on" : ""}`}>
+      <div className="skill-head">
+        <h2 className="skill-title">{c.title}</h2>
+        {update ? (
+          <span className="pill">{t("Update: {version}", { version: c.version })}</span>
+        ) : installed ? (
+          <span className="pill ok-pill">{t("Installed")}</span>
+        ) : (
+          <span className="pill">{t("Available")}</span>
+        )}
+      </div>
+      <p className="small">{c.description}</p>
+      <p className="muted small">
+        {t(DEPARTMENTS[c.department]?.name ?? c.department)} · {t("version {v}", { v: installed?.version ?? c.version })} · {t("by {who}", { who: c.author })} ·{" "}
+        {t("checksum")} <code title={c.sha256}>{c.sha256.slice(0, 8)}</code>
+        {installed?.source && <> · {t(SOURCE[installed.source] ?? installed.source)}</>}
+      </p>
+      {props.extra}
+      <div className="skill-actions">
+        <button className="btn btn-small" onClick={props.onPreview}>
+          {props.preview !== null ? t("Hide") : t("Read it")}
+        </button>
+        {(!installed || update) && (
+          <button
+            className="btn btn-small btn-primary"
+            disabled={!props.floorOpen}
+            title={props.floorOpen ? t("Check and install") : t("Open the {floor} floor first", { floor: t(DEPARTMENTS[c.department]?.name ?? c.department) })}
+            onClick={props.onInstall}
+          >
+            {update ? t("Update") : t("Install")}
+          </button>
+        )}
+        {installed?.previous && (
+          <button className="btn btn-small btn-ghost" onClick={() => void apply(() => backend.skillRollback(installed.id))}>
+            {t("Back to version {v}", { v: installed.previous.version })}
+          </button>
+        )}
+        {installed && (
+          <button className="btn btn-small btn-ghost" onClick={() => void apply(() => backend.skillRemove(installed.id))}>
+            {t("Remove")}
+          </button>
+        )}
+        {!props.floorOpen && !installed && <span className="muted small">{t("Needs the {floor} floor", { floor: t(DEPARTMENTS[c.department]?.name ?? c.department) })}</span>}
+      </div>
+      {props.preview !== null && <Markdown className="skill-preview" text={props.preview} />}
+    </li>
+  );
+}
+
+function usePreview(read: (id: string) => Promise<string>) {
+  const [preview, setPreview] = useState<{ id: string; text: string } | null>(null);
+  const toggle = async (id: string) => {
+    if (preview?.id === id) return setPreview(null);
+    setPreview({ id, text: await read(id).catch((e: unknown) => message(e)) });
+  };
+  return { textFor: (id: string) => (preview?.id === id ? preview.text : null), toggle };
+}
+
+function Installed() {
+  const { snapshot, apply } = useStore();
+  const [catalog, setCatalog] = useState<CatalogSkill[]>([]);
+  const [filter, setFilter] = useState<DepartmentId | "all">("all");
+  const preview = usePreview((id) => backend.skillRead(id));
+  useEffect(() => {
+    backend.skillsCatalog().then(setCatalog, () => setCatalog([]));
+  }, []);
+  const openIds = useMemo(() => floors(snapshot).map((f) => f.id), [snapshot]);
+  if (!snapshot) return null;
+  const installed = skillsFor(snapshot);
+  // Bundled skills, plus anything installed from the store or a link.
+  const extra: CatalogSkill[] = installed
+    .filter((s) => !catalog.some((c) => c.id === s.id))
+    .map((s) => ({ ...s, level: "text", author: s.source ?? "", bytes: 0 }));
+  const list = [...catalog, ...extra].filter((c) => filter === "all" || c.department === filter);
+  list.sort((a, b) => Number(installed.some((s) => s.id === b.id)) - Number(installed.some((s) => s.id === a.id)));
+
+  return (
+    <>
+      <div className="week-bar">
+        <span className="muted small">{t("Installed skills live in the company's skills/ folder.")}</span>
+        <span className="spacer" />
+        <FloorFilter value={filter} onChange={setFilter} />
+      </div>
       <ul className="skills-grid">
-        {shown.map((c) => {
-          const on = isInstalled(c.id);
-          const floorOpen = openIds.includes(c.department);
+        {list.map((c) => {
+          const inst = installed.find((s) => s.id === c.id);
           return (
-            <li key={c.id} className={`card skill ${on ? "on" : ""}`}>
-              <div className="skill-head">
-                <h2 className="skill-title">{c.title}</h2>
-                {on ? <span className="pill ok-pill">Installed</span> : <span className="pill">Available</span>}
-              </div>
-              <p className="small">{c.description}</p>
-              <p className="muted small">
-                {DEPARTMENTS[c.department].name} · version {c.version} · {c.level} · by {c.author} · checksum <code title={c.sha256}>{c.sha256.slice(0, 8)}</code>
-              </p>
-              <div className="skill-actions">
-                {on ? (
-                  <>
-                    <button className="btn btn-small" onClick={() => void show(c.id)}>
-                      {preview?.id === c.id ? "Hide" : "Read it"}
-                    </button>
-                    <button className="btn btn-small btn-ghost" onClick={() => void apply(() => backend.skillRemove(c.id))}>
-                      Remove
-                    </button>
-                  </>
-                ) : (
-                  <button
-                    className="btn btn-small btn-primary"
-                    disabled={!floorOpen}
-                    title={floorOpen ? "Check and install" : `Open the ${DEPARTMENTS[c.department].name} floor first`}
-                    onClick={() => void apply(() => backend.skillInstall(c.id))}
-                  >
-                    Install
-                  </button>
-                )}
-                {!floorOpen && !on && <span className="muted small">Needs the {DEPARTMENTS[c.department].name} floor</span>}
-              </div>
-              {preview?.id === c.id && <Markdown className="skill-preview" text={preview.text} />}
-            </li>
+            <SkillCard
+              key={c.id}
+              // Updates are offered in the Store tab; here the card shows what is installed.
+              c={inst ? { ...c, sha256: inst.sha256, version: inst.version } : c}
+              installed={inst}
+              floorOpen={openIds.includes(c.department)}
+              preview={preview.textFor(c.id)}
+              onPreview={() => void preview.toggle(c.id)}
+              onInstall={() => void apply(() => backend.skillInstall(c.id))}
+            />
           );
         })}
       </ul>
-      {!catalog.length && <p className="muted">The skill catalog could not be read.</p>}
-      <p className="muted small">
-        Removing a skill moves its file to <code>.nexart/removed-skills</code>; nothing is deleted. Skills that fail their checksum or contain hidden instructions
-        are refused and noted in the floor log.
-      </p>
-    </div>
+      <p className="muted small">{t("Removing a skill moves its file to .nexart/removed-skills; nothing is deleted. Skills that fail their checksum or contain hidden instructions are refused and noted in the floor log.")}</p>
+    </>
+  );
+}
+
+function Store() {
+  const { snapshot, apply, ai, saveAi } = useStore();
+  const [catalog, setCatalog] = useState<StoreCatalog | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [q, setQ] = useState("");
+  const [category, setCategory] = useState("all");
+  const [filter, setFilter] = useState<DepartmentId | "all">("all");
+  const [address, setAddress] = useState(ai?.storeUrl ?? "");
+  const preview = usePreview((id) => backend.storePreview(id));
+
+  const load = () => {
+    setError(null);
+    backend.storeCatalog().then(setCatalog, (e: unknown) => setError(message(e)));
+  };
+  useEffect(load, []);
+
+  const openIds = floors(snapshot).map((f) => f.id);
+  const installed = skillsFor(snapshot);
+  const categories = [...new Set((catalog?.skills ?? []).map((s) => s.category).filter(Boolean))];
+  const needle = q.trim().toLowerCase();
+  const list = (catalog?.skills ?? []).filter(
+    (s) =>
+      (filter === "all" || s.department === filter) &&
+      (category === "all" || s.category === category) &&
+      (!needle || `${s.title} ${s.description}`.toLowerCase().includes(needle)),
+  );
+
+  return (
+    <>
+      <div className="week-bar">
+        <input className="store-search" placeholder={t("Search skills…")} value={q} onChange={(e) => setQ(e.target.value)} aria-label={t("Search skills")} />
+        <select value={category} onChange={(e) => setCategory(e.target.value)} aria-label={t("Category")}>
+          <option value="all">{t("All categories")}</option>
+          {categories.map((c) => (
+            <option key={c} value={c}>
+              {t(c)}
+            </option>
+          ))}
+        </select>
+        <FloorFilter value={filter} onChange={setFilter} />
+        <span className="spacer" />
+        <button className="btn btn-small" onClick={load}>
+          {t("Refresh")}
+        </button>
+      </div>
+
+      {catalog && (
+        <p className="small">
+          {catalog.verified ? <span className="ok">● {t("Signed catalog, checked")}</span> : <span className="over">● {t("Unverified catalog: its signature is not ours. Install only what you trust.")}</span>}
+          <span className="muted">
+            {" "}
+            · {catalog.name} · {t("updated {date}", { date: catalog.updated })}
+          </span>
+          {catalog.note && <span className="muted"> · {t(catalog.note)}</span>}
+        </p>
+      )}
+      {error && (
+        <p className="panel-warn small" role="alert">
+          {error}
+        </p>
+      )}
+
+      <ul className="skills-grid">
+        {list.map((s) => (
+          <SkillCard
+            key={s.id}
+            c={s}
+            installed={installed.find((i) => i.id === s.id)}
+            floorOpen={openIds.includes(s.department)}
+            preview={preview.textFor(s.id)}
+            onPreview={() => void preview.toggle(s.id)}
+            onInstall={() => void apply(() => backend.storeInstall(s.id))}
+            extra={
+              <p className="muted small">
+                {s.category && <>{t(s.category)} · </>}
+                {s.license && <>{t("license {l}", { l: s.license })} · </>}
+                {t("What changed: {c}", { c: s.changes })}
+              </p>
+            }
+          />
+        ))}
+      </ul>
+      {catalog && !list.length && <p className="muted">{t("No skill matches.")}</p>}
+
+      <details className="usage-how">
+        <summary>{t("Store address")}</summary>
+        <p className="small muted">{t("The official store is built into the app. You can add one more address (https). A store not signed with our key is marked unverified.")}</p>
+        <div className="budget-row">
+          <input value={address} onChange={(e) => setAddress(e.target.value)} placeholder="https://…" style={{ width: 380 }} />
+          <button className="btn btn-small" onClick={() => void saveAi({ storeUrl: address.trim() || null }).then(load)}>
+            {t("Save")}
+          </button>
+        </div>
+      </details>
+    </>
+  );
+}
+
+function FromLink() {
+  const { snapshot, apply } = useStore();
+  const [url, setUrl] = useState("");
+  const [p, setP] = useState<LinkPreview | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [dept, setDept] = useState<DepartmentId>("ceo");
+  const [done, setDone] = useState(false);
+  const open = floors(snapshot).filter((f) => f.id !== "board");
+
+  return (
+    <section className="card settings-block link-install">
+      <p className="rule-box small">{t("Skills from a link are not checked by Nexart HQ. Read the whole text before you install it: a skill tells an agent what to do.")}</p>
+      <form
+        className="budget-row"
+        onSubmit={(e) => {
+          e.preventDefault();
+          setError(null);
+          setP(null);
+          setDone(false);
+          backend.linkPreview(url).then(setP, (err: unknown) => setError(message(err)));
+        }}
+      >
+        <input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://…/SKILL.md" style={{ flex: 1 }} aria-label={t("Link to a SKILL.md file")} />
+        <button className="btn btn-small" disabled={!url.startsWith("https://")}>
+          {t("Read it first")}
+        </button>
+      </form>
+      {error && <p className="panel-warn small">{error}</p>}
+      {p && (
+        <>
+          <h3 className="section-h">
+            {p.title} <span className="muted small">· {t("checksum")} <code>{p.sha256.slice(0, 12)}</code></span>
+          </h3>
+          <p className="small">{p.description}</p>
+          {p.risks.length ? (
+            <p className="panel-warn small">{t("Blocked: this skill {why}.", { why: p.risks.join(", ") })}</p>
+          ) : (
+            <p className="small ok-text">✓ {t("The scan found no hidden instructions, requests for secrets or network commands.")}</p>
+          )}
+          <pre className="skill-source">{p.text}</pre>
+          {!p.risks.length && !done && (
+            <div className="budget-row">
+              <label className="small">
+                {t("Floor")}{" "}
+                <select value={dept} onChange={(e) => setDept(e.target.value as DepartmentId)}>
+                  {open.map((f) => (
+                    <option key={f.id} value={f.id}>
+                      {t(f.name)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <button className="btn btn-primary btn-small" onClick={() => void apply(() => backend.linkInstall(p.url, p.sha256, dept)).then((ok) => setDone(ok))}>
+                {t("I read it. Install this exact text")}
+              </button>
+            </div>
+          )}
+          {done && <p className="small ok-text">✓ {t("Installed. It is marked “from a link, unverified”.")}</p>}
+        </>
+      )}
+    </section>
   );
 }

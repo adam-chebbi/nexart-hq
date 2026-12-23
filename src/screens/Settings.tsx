@@ -2,63 +2,67 @@ import { useEffect, useMemo, useState } from "react";
 import { backend } from "../backend";
 import { COST_LABEL, PROVIDERS, allowedUnderFreeOnly, providerInfo, sortModels, type ModelInfo, type ProviderId, type ProviderInfo } from "../domain/providers";
 import { useStore } from "../store";
+import type { LockStatus, UpdateInfo } from "../domain/types";
+import { Markdown } from "../ui/Markdown";
 import { openLink } from "../ui/links";
 import "./settings.css";
+import { t } from "../i18n";
 
-const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
+// Known messages are translated; others (from providers or the system) are shown as they come.
+const message = (e: unknown) => t(e instanceof Error ? e.message : String(e));
 
 export function SettingsScreen() {
   const ai = useStore((s) => s.ai);
   const saveAi = useStore((s) => s.saveAi);
   const [open, setOpen] = useState<ProviderId | null>(ai?.provider ?? null);
 
-  if (!ai) return <div className="page muted">Loading settings…</div>;
+  if (!ai) return <div className="page muted">{t("Loading settings…")}</div>;
   const active = ai.provider ? providerInfo(ai.provider) : null;
 
   return (
     <div className="page settings">
       <header className="page-head">
         <div>
-          <h1 className="title page-title">Settings</h1>
-          <p className="muted">AI providers. Nexart HQ installs no AI engine: your agents use the provider you connect, with your own key.</p>
+          <h1 className="title page-title">{t("Settings")}</h1>
+          <p className="muted">{t("AI providers. Nexart HQ installs no AI engine: your agents use the provider you connect, with your own key.")}</p>
         </div>
       </header>
 
       <section className="card ai-active">
         <div>
-          <h2 className="section-h">Your agents use</h2>
+          <h2 className="section-h">{t("Your agents use")}</h2>
           {active && ai.model ? (
             <p className="ai-active-line">
               <strong>{active.name}</strong> · <code>{ai.model}</code> <CostBadge provider={active.id} model={ai.model} />
             </p>
           ) : (
-            <p className="ai-active-line muted">No AI yet. Agents use templates until you connect a provider below.</p>
+            <p className="ai-active-line muted">{t("No AI yet. Agents use templates until you connect a provider below.")}</p>
           )}
-          <p className="muted small">When an agent uses AI, the Company Brief, the floor's charter and your request are sent to that provider. Each draft shows where it was made.</p>
+          <p className="muted small">{t("When an agent uses AI, the Company Brief, the floor's charter and your request are sent to that provider. Each draft shows where it was made.")}</p>
         </div>
         <label className="switch">
           <input type="checkbox" checked={ai.freeOnly} onChange={(e) => void saveAi({ freeOnly: e.target.checked })} />
           <span>
-            <strong>Free only</strong>
+            <strong>{t("Free only")}</strong>
             <span className="muted small">
-              {ai.freeOnly ? "On: only models with the Free badge, free tiers and your own router can be used." : "Off: paid models can be used. The provider bills you directly."}
+              {ai.freeOnly ? t("On: only models with the Free badge, free tiers and your own router can be used.") : t("Off: paid models can be used. The provider bills you directly.")}
             </span>
           </span>
         </label>
       </section>
 
-      <h2 className="section-h">Providers</h2>
+      <h2 className="section-h">{t("Providers")}</h2>
       <div className="providers">
         {PROVIDERS.map((p) => (
           <button key={p.id} className={`provider card ${open === p.id ? "on" : ""}`} aria-expanded={open === p.id} onClick={() => setOpen(open === p.id ? null : p.id)}>
             <span className="provider-top">
-              <strong>{p.name}</strong>
-              <span className={`cost cost-${p.cost}`}>{COST_LABEL[p.cost]}</span>
+              <strong>{t(p.name)}</strong>
+              <span className={`cost cost-${p.cost}`}>{t(COST_LABEL[p.cost])}</span>
             </span>
-            <span className="muted small">{p.blurb}</span>
+            <span className="muted small">{t(p.blurb)}</span>
             <span className="provider-state small">
-              {ai.keys[p.id] ? <span className="ok">● Key saved</span> : <span className="muted">Not connected</span>}
-              {ai.provider === p.id && <span className="in-use">In use</span>}
+              {ai.keys[p.id] ? <span className="ok">{t("● Key saved")}</span> : <span className="muted">{t("Not connected")}</span>}
+              {ai.provider === p.id && <span className="in-use">{t("In use")}</span>}
             </span>
           </button>
         ))}
@@ -66,7 +70,10 @@ export function SettingsScreen() {
 
       {open && <ProviderPanel key={open} info={providerInfo(open)} />}
 
+      <Language />
+      <Security />
       <Backups />
+      <Updates />
       <About />
     </div>
   );
@@ -84,12 +91,11 @@ function Backups() {
   const label = (d: number) => new Date(d * 864e5).toLocaleDateString(undefined, { dateStyle: "full" });
   return (
     <section className="card settings-block">
-      <h2 className="section-h">Backups</h2>
+      <h2 className="section-h">{t("Backups")}</h2>
       <p className="muted small">
-        Before the first change of each day, the company state, its log and the Company Brief are copied to <code>.nexart/backups</code>. The last 14 days are kept.
-        Putting a backup back first saves the present state, so it can be undone.
+        {t("Before the first change of each day, the company state, its log and the Company Brief are copied to")}{" "}<code>.nexart/backups</code>{t(". The last 14 days are kept. Putting a backup back first saves the present state, so it can be undone.")}
       </p>
-      {days && days.length === 0 && <p className="muted small">No backups yet. The first one is made tomorrow, before the first change.</p>}
+      {days && days.length === 0 && <p className="muted small">{t("No backups yet. The first one is made tomorrow, before the first change.")}</p>}
       <ul className="plain">
         {[...(days ?? [])].reverse().map((d) => (
           <li key={d} className="backup-row">
@@ -97,11 +103,11 @@ function Backups() {
             <button
               className="btn btn-small"
               onClick={async () => {
-                if (!window.confirm(`Put back the backup from ${label(d)}? The present state is saved first.`)) return;
-                if (await apply(() => backend.restore(d))) setNote(`The backup from ${label(d)} is back.`);
+                if (!window.confirm(t("Put back the backup from {day}? The present state is saved first.", { day: label(d) }))) return;
+                if (await apply(() => backend.restore(d))) setNote(t("The backup from {day} is back.", { day: label(d) }));
               }}
             >
-              Put back
+              {t("Put back")}
             </button>
           </li>
         ))}
@@ -126,25 +132,24 @@ function About() {
   }, [show, list]);
   return (
     <section className="card settings-block">
-      <h2 className="section-h">About Nexart HQ</h2>
+      <h2 className="section-h">{t("About Nexart HQ")}</h2>
       <p className="small">
-        Version {__APP_VERSION__}. Your company lives in plain files on this computer. Keys stay in the system vault. Nothing is sent anywhere except the AI requests
-        you make, to the provider you chose.
+        {t("Version {v}. Your company lives in plain files on this computer. Keys stay in the system vault. Nothing is sent anywhere except the AI requests you make, to the provider you chose.", { v: __APP_VERSION__ })}
       </p>
       <button className="btn btn-small" onClick={() => setShow((s) => !s)}>
-        {show ? "Hide" : "Show"} open-source parts
+        {show ? t("Hide open-source parts") : t("Show open-source parts")}
       </button>
       {show && list && (
         <div className="oss">
           <p className="muted small">
-            {list.npm.length + list.rust.length} parts, checked {list.generated}. Thank you to everyone who made them.
+            {t("{n} parts, checked {date}. Thank you to everyone who made them.", { n: list.npm.length + list.rust.length, date: list.generated })}
           </p>
           <table className="usage-table">
             <thead>
               <tr>
-                <th>Part</th>
-                <th>Version</th>
-                <th>License</th>
+                <th>{t("Part")}</th>
+                <th>{t("Version")}</th>
+                <th>{t("License")}</th>
               </tr>
             </thead>
             <tbody>
@@ -166,9 +171,9 @@ function About() {
 function CostBadge({ provider, model }: { provider: ProviderId; model: string }) {
   const cost = providerInfo(provider).cost;
   if (cost === "free-models") {
-    return allowedUnderFreeOnly(provider, { id: model, name: model, free: model.endsWith(":free"), contextLength: null }) ? <span className="free-badge">Free</span> : <span className="cost cost-paid">Paid</span>;
+    return allowedUnderFreeOnly(provider, { id: model, name: model, free: model.endsWith(":free"), contextLength: null }) ? <span className="free-badge">{t("Free")}</span> : <span className="cost cost-paid">{t("Paid")}</span>;
   }
-  return <span className={`cost cost-${cost}`}>{COST_LABEL[cost]}</span>;
+  return <span className={`cost cost-${cost}`}>{t(COST_LABEL[cost])}</span>;
 }
 
 function ProviderPanel({ info }: { info: ProviderInfo }) {
@@ -199,7 +204,7 @@ function ProviderPanel({ info }: { info: ProviderInfo }) {
     run("models", async () => {
       const list = sortModels(await backend.aiModels(info.id));
       setModels(list);
-      if (!list.length) setNote({ ok: false, text: `${info.name} returned no chat models.` });
+      if (!list.length) setNote({ ok: false, text: t("{provider} returned no chat models.", { provider: info.name }) });
     });
 
   // Load the live list as soon as a key exists, so Free badges are current.
@@ -218,10 +223,10 @@ function ProviderPanel({ info }: { info: ProviderInfo }) {
     run("use", async () => {
       const found = models?.find((m) => m.id === model) ?? { id: model, name: model, free: model.endsWith(":free"), contextLength: null };
       if (freeOnly && !allowedUnderFreeOnly(info.id, found)) {
-        throw new Error(`"Free only" is on and ${model} is not free. Choose a model with the Free badge, or turn off "Free only" above.`);
+        throw new Error(t("\"Free only\" is on and {model} is not free. Choose a model with the Free badge, or turn off \"Free only\" above.", { model }));
       }
       await saveAi({ provider: info.id, model });
-      setNote({ ok: true, text: `Your agents now use ${info.name} · ${model}.` });
+      setNote({ ok: true, text: t("Your agents now use {provider} · {model}.", { provider: info.name, model }) });
     });
 
   const test = (model: string) =>
@@ -232,32 +237,32 @@ function ProviderPanel({ info }: { info: ProviderInfo }) {
         system: "You check a connection. Reply with exactly: Connected.",
         messages: [{ role: "user", content: "Are you there?" }],
       });
-      const tokens = reply.inputTokens != null && reply.outputTokens != null ? ` · ${reply.inputTokens + reply.outputTokens} tokens` : "";
-      setNote({ ok: true, text: `${reply.model} answered: "${reply.text.trim().slice(0, 80)}"${tokens}` });
+      const tokens = reply.inputTokens != null && reply.outputTokens != null ? ` · ${t("{n} tokens", { n: reply.inputTokens + reply.outputTokens })}` : "";
+      setNote({ ok: true, text: t("{model} answered: \"{text}\"{tokens}", { model: reply.model, text: reply.text.trim().slice(0, 80), tokens }) });
     });
 
   const providerAllowed = !freeOnly || info.cost !== "paid";
 
   return (
-    <section className="card panel" aria-label={`${info.name} settings`}>
+    <section className="card panel" aria-label={t("{name} settings", { name: t(info.name) })}>
       <header className="panel-head">
         <div>
-          <h2 className="title">{info.name}</h2>
-          <p className="muted">{info.blurb}</p>
+          <h2 className="title">{t(info.name)}</h2>
+          <p className="muted">{t(info.blurb)}</p>
         </div>
-        <span className={`cost cost-${info.cost}`}>{COST_LABEL[info.cost]}</span>
+        <span className={`cost cost-${info.cost}`}>{t(COST_LABEL[info.cost])}</span>
       </header>
 
-      {info.note && <p className="small panel-note">{info.note}</p>}
+      {info.note && <p className="small panel-note">{t(info.note)}</p>}
       {!providerAllowed && (
         <p className="small panel-warn">
-          This provider is paid. "Free only" is on, so it cannot be used until you turn that off. You can still save a key.
+          {t("This provider is paid. \"Free only\" is on, so it cannot be used until you turn that off. You can still save a key.")}
         </p>
       )}
 
       {info.editableUrl && (
         <label className="field">
-          <span>Address</span>
+          <span>{t("Address")}</span>
           <input
             value={url}
             placeholder={info.defaultUrl}
@@ -268,10 +273,10 @@ function ProviderPanel({ info }: { info: ProviderInfo }) {
       )}
 
       <div className="field">
-        <span>API key</span>
+        <span>{t("API key")}</span>
         {hasKey ? (
           <div className="row">
-            <span className="ok small">● Saved in the system vault. It is never shown again or written to a file.</span>
+            <span className="ok small">{t("● Saved in the system vault. It is never shown again or written to a file.")}</span>
             <button
               className="btn btn-ghost btn-small"
               onClick={() =>
@@ -282,12 +287,12 @@ function ProviderPanel({ info }: { info: ProviderInfo }) {
                 })
               }
             >
-              Forget key
+              {t("Forget key")}
             </button>
           </div>
         ) : (
           <div className="row">
-            <input type="password" autoComplete="off" spellCheck={false} placeholder={info.keyHint} value={key} onChange={(e) => setKey(e.target.value)} />
+            <input type="password" autoComplete="off" spellCheck={false} placeholder={t(info.keyHint)} value={key} onChange={(e) => setKey(e.target.value)} />
             <button
               className="btn btn-primary"
               disabled={!key.trim() || busy !== null}
@@ -298,13 +303,13 @@ function ProviderPanel({ info }: { info: ProviderInfo }) {
                 })
               }
             >
-              Save key
+              {t("Save key")}
             </button>
           </div>
         )}
         {info.keyUrl && (
           <button className="link small" onClick={() => openLink(info.keyUrl as string)}>
-            {info.id === "omniroute" ? "OmniRoute on GitHub" : `Get a ${info.name} key`}
+            {info.id === "omniroute" ? t("OmniRoute on GitHub") : t("Get a {name} key", { name: t(info.name) })}
           </button>
         )}
       </div>
@@ -312,13 +317,13 @@ function ProviderPanel({ info }: { info: ProviderInfo }) {
       {hasKey && (
         <div className="field">
           <span>
-            Model
-            {models && info.cost === "free-models" && <span className="muted small"> · {freeCount} free right now, from {info.name}'s live prices</span>}
+            {t("Model")}
+            {models && info.cost === "free-models" && <span className="muted small"> · {t("{n} free right now, from {name}'s live prices", { n: freeCount, name: info.name })}</span>}
           </span>
           {models && models.length > 0 && (
             <>
-              <input placeholder="Search models" value={query} onChange={(e) => setQuery(e.target.value)} />
-              <ul className="models" role="listbox" aria-label="Models">
+              <input placeholder={t("Search models")} value={query} onChange={(e) => setQuery(e.target.value)} />
+              <ul className="models" role="listbox" aria-label={t("Models")}>
                 {shown.slice(0, 200).map((m) => {
                   const allowed = !freeOnly || allowedUnderFreeOnly(info.id, m);
                   const current = ai?.provider === info.id && ai.model === m.id;
@@ -328,48 +333,190 @@ function ProviderPanel({ info }: { info: ProviderInfo }) {
                         <strong>{m.name}</strong>
                         <code className="muted small">{m.id}</code>
                       </span>
-                      {m.free && <span className="free-badge">Free</span>}
+                      {m.free && <span className="free-badge">{t("Free")}</span>}
                       {m.contextLength && <span className="muted small">{Math.round(m.contextLength / 1000)}K</span>}
                       {allowed ? (
                         <span className="model-actions">
                           <button className="btn btn-ghost btn-small" disabled={busy !== null} onClick={() => test(m.id)}>
-                            Test
+                            {t("Test")}
                           </button>
                           <button className="btn btn-small" disabled={busy !== null || current} onClick={() => use(m.id)}>
-                            {current ? "In use" : "Use"}
+                            {current ? t("In use") : t("Use")}
                           </button>
                         </span>
                       ) : (
-                        <span className="muted small">Not free</span>
+                        <span className="muted small">{t("Not free")}</span>
                       )}
                     </li>
                   );
                 })}
               </ul>
-              {shown.length > 200 && <p className="muted small">Showing 200 of {shown.length}. Search to narrow the list.</p>}
+              {shown.length > 200 && <p className="muted small">{t("Showing 200 of {n}. Search to narrow the list.", { n: shown.length })}</p>}
             </>
           )}
           <div className="row">
-            <input placeholder="Or type a model id" value={manual} onChange={(e) => setManual(e.target.value)} />
+            <input placeholder={t("Or type a model id")} value={manual} onChange={(e) => setManual(e.target.value)} />
             <button className="btn btn-ghost" disabled={!manual.trim() || busy !== null} onClick={() => test(manual.trim())}>
-              Test
+              {t("Test")}
             </button>
             <button className="btn" disabled={!manual.trim() || busy !== null} onClick={() => use(manual.trim())}>
-              Use
+              {t("Use")}
             </button>
             <button className="btn btn-ghost" disabled={busy !== null} onClick={loadModels}>
-              {busy === "models" ? "Loading…" : "Reload list"}
+              {busy === "models" ? t("Loading…") : t("Reload list")}
             </button>
           </div>
         </div>
       )}
 
-      {busy && busy !== "models" && <p className="muted small">Working…</p>}
+      {busy && busy !== "models" && <p className="muted small">{t("Working…")}</p>}
       {note && (
         <p className={`small ${note.ok ? "ok" : "panel-warn"}`} role="status">
           {note.text}
         </p>
       )}
+    </section>
+  );
+}
+
+function Language() {
+  const { lang, setLang } = useStore();
+  return (
+    <section className="card settings-block">
+      <h2 className="section-h">{t("Language")}</h2>
+      <div className="budget-row">
+        {(["en", "fr"] as const).map((l) => (
+          <label key={l} className="check">
+            <input type="radio" name="lang" checked={lang === l} onChange={() => setLang(l)} />
+            {l === "en" ? "English" : "Français"}
+          </label>
+        ))}
+      </div>
+      <p className="muted small">{t("Agents write in the language of your Company Brief unless you ask otherwise.")}</p>
+    </section>
+  );
+}
+
+/** PRD X9: a password for the company records. */
+function Security() {
+  const { apply } = useStore();
+  const [status, setStatus] = useState<LockStatus | null>(null);
+  const [pw, setPw] = useState("");
+  const [pw2, setPw2] = useState("");
+  const [remember, setRemember] = useState(false);
+  const [sure, setSure] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
+  const refresh = () => backend.lockStatus().then(setStatus, () => setStatus(null));
+  useEffect(() => {
+    void refresh();
+  }, []);
+  if (backend.kind !== "desktop" || !status?.open) return null;
+
+  const enable = async () => {
+    if (pw !== pw2) return setNote(t("The two passwords are not the same."));
+    if (await apply(() => backend.lockEnable(pw, remember))) {
+      setPw("");
+      setPw2("");
+      setNote(t("Locked. The records are encrypted on disk."));
+      void refresh();
+    }
+  };
+  const disable = async () => {
+    if (await apply(() => backend.lockDisable(pw))) {
+      setPw("");
+      setNote(t("The password was removed. The records are plain files again."));
+      void refresh();
+    }
+  };
+
+  return (
+    <section className="card settings-block">
+      <h2 className="section-h">{t("Password lock")}</h2>
+      <p className="muted small">
+        {t("Encrypts the company records in .nexart (approvals, log, usage, saved answers, backups) with a password. The Markdown files you read and edit stay plain, so any app can open them.")}
+      </p>
+      {status.encrypted ? (
+        <>
+          <p className="small">
+            <span className="ok">●</span> {t("This company is locked with a password.")}{" "}
+            {status.remembered ? t("The key is remembered on this computer.") : t("The password is asked at every start.")}
+          </p>
+          <div className="budget-row">
+            <button className="btn btn-small" onClick={() => void backend.lockNow().then(() => window.location.reload())}>
+              {t("Lock now")}
+            </button>
+            <input type="password" placeholder={t("Password")} value={pw} onChange={(e) => setPw(e.target.value)} aria-label={t("Password")} />
+            <button className="btn btn-small btn-ghost" disabled={!pw} onClick={() => void disable()}>
+              {t("Remove the password")}
+            </button>
+          </div>
+        </>
+      ) : (
+        <form
+          className="lock-form"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void enable();
+          }}
+        >
+          <input type="password" autoComplete="new-password" placeholder={t("New password (8 characters or more)")} value={pw} onChange={(e) => setPw(e.target.value)} aria-label={t("New password")} />
+          <input type="password" autoComplete="new-password" placeholder={t("The same password again")} value={pw2} onChange={(e) => setPw2(e.target.value)} aria-label={t("The same password again")} />
+          <label className="check small">
+            <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} />
+            {t("Remember on this computer (the key is kept in the system vault)")}
+          </label>
+          <label className="check small">
+            <input type="checkbox" checked={sure} onChange={(e) => setSure(e.target.checked)} />
+            {t("I understand: if I forget this password, the records cannot be recovered. Nobody can reset it.")}
+          </label>
+          <button className="btn btn-primary btn-small" disabled={pw.length < 8 || !sure}>
+            {t("Lock with this password")}
+          </button>
+        </form>
+      )}
+      {note && <p className="small">{note}</p>}
+    </section>
+  );
+}
+
+/** PRD X7: signed updates. */
+function Updates() {
+  const [state, setState] = useState<{ kind: "idle" | "checking" | "none" | "found" | "installing" | "error"; info?: UpdateInfo; error?: string }>({ kind: "idle" });
+  if (backend.kind !== "desktop") return null;
+  const check = () => {
+    setState({ kind: "checking" });
+    backend.updateCheck().then(
+      (info) => setState(info ? { kind: "found", info } : { kind: "none" }),
+      (e: unknown) => setState({ kind: "error", error: message(e) }),
+    );
+  };
+  return (
+    <section className="card settings-block">
+      <h2 className="section-h">{t("Updates")}</h2>
+      <p className="muted small">{t("Updates are signed. The app installs one only if its signature matches the key built into this version. Your company files are not touched.")}</p>
+      <div className="budget-row">
+        <button className="btn btn-small" disabled={state.kind === "checking" || state.kind === "installing"} onClick={check}>
+          {state.kind === "checking" ? t("Checking…") : t("Check for updates")}
+        </button>
+        {state.kind === "none" && <span className="small">{t("Nexart HQ is up to date.")}</span>}
+        {state.kind === "error" && <span className="small muted">{state.error}</span>}
+        {state.kind === "found" && state.info && (
+          <>
+            <span className="small">{t("Version {v} is ready (you have {c}).", { v: state.info.version, c: state.info.current })}</span>
+            <button
+              className="btn btn-primary btn-small"
+              onClick={() => {
+                setState({ ...state, kind: "installing" });
+                backend.updateInstall().catch((e: unknown) => setState({ kind: "error", error: message(e) }));
+              }}
+            >
+              {t("Install and restart")}
+            </button>
+          </>
+        )}
+        {state.kind === "installing" && <span className="small">{t("Downloading and checking the signature…")}</span>}
+      </div>
+      {state.kind === "found" && state.info?.notes && <Markdown className="skill-preview" text={state.info.notes} />}
     </section>
   );
 }

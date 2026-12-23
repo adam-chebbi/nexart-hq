@@ -132,3 +132,34 @@
 .budget-row input {
   width: 140px;
 }
+.store-search {
+  width: 240px;
+}
+.skill-source {
+  max-height: 360px;
+  overflow: auto;
+  padding: 12px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  font-size: 12px;
+  white-space: pre-wrap;
+}
+.link-install {
+  max-width: 860px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.rule-box {
+  border-left: 3px solid var(--sunrise);
+  padding: 8px 12px;
+  background: var(--sunrise-soft);
+  border-radius: var(--radius);
+}
+.ok-text {
+  color: var(--done);
+}
+.over {
+  color: var(--blocked);
+}

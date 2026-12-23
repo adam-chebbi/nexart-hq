@@ -4,8 +4,9 @@ import { DEPARTMENTS } from "../domain/departments";
 import type { DepartmentId, UsageSummary } from "../domain/types";
 import { useStore } from "../store";
 import "./skills.css";
+import { t } from "../i18n";
 
-const LEVELS: { id: SaverLevel; name: string; text: string }[] = [
+export const LEVELS: { id: SaverLevel; name: string; text: string }[] = [
   { id: "maximum", name: "Maximum saving", text: "Last 3 messages, answers up to about 2,000 tokens." },
   { id: "balanced", name: "Balanced", text: "Last 7 messages, answers up to about 4,000 tokens." },
   { id: "quality", name: "Best quality", text: "Long memory, long answers. Uses the most tokens." },
@@ -40,29 +41,29 @@ export function UsageScreen() {
     <div className="page">
       <header className="page-head">
         <div>
-          <h1 className="title page-title">Usage</h1>
-          <p className="muted">Tokens used by this company in the last 30 days, read from <code>.nexart/usage.jsonl</code>.</p>
+          <h1 className="title page-title">{t("Usage")}</h1>
+          <p className="muted">{t("Tokens used by this company in the last 30 days, read from")}{" "}<code>.nexart/usage.jsonl</code>.</p>
         </div>
       </header>
 
       <div className="usage-tiles">
         <div className="card tile">
           <div className="num">{fmt(data?.used ?? 0)}</div>
-          <p className="muted small">tokens used · {data?.calls ?? 0} requests</p>
+          <p className="muted small">{t("tokens used · {n} requests", { n: data?.calls ?? 0 })}</p>
         </div>
         <div className="card tile">
-          <div className="num">about {fmt(saved)}</div>
-          <p className="muted small">tokens saved{pct ? ` (about ${pct}%)` : ""} by the Token Saver</p>
+          <div className="num">{t("about {n}", { n: fmt(saved) })}</div>
+          <p className="muted small">{pct ? t("tokens saved (about {pct}%) by the Token Saver", { pct }) : t("tokens saved by the Token Saver")}</p>
         </div>
         <div className="card tile">
           <div className="num">{data?.cachedCalls ?? 0}</div>
-          <p className="muted small">answers from saved copies (0 tokens, nothing sent)</p>
+          <p className="muted small">{t("answers from saved copies (0 tokens, nothing sent)")}</p>
         </div>
         <div className="card tile">
-          <div className="num">{data?.budget ? `${share}%` : "No limit"}</div>
-          <p className="muted small">{data?.budget ? `of the ${fmt(data.budget)}-token budget` : "Set a budget below"}</p>
+          <div className="num">{data?.budget ? `${share}%` : t("No limit")}</div>
+          <p className="muted small">{data?.budget ? `of the ${fmt(data.budget)}-token budget` : t("Set a budget below")}</p>
           {data?.budget ? (
-            <div className="meter" role="meter" aria-valuenow={share} aria-valuemin={0} aria-valuemax={100} aria-label="Budget used">
+            <div className="meter" role="meter" aria-valuenow={share} aria-valuemin={0} aria-valuemax={100} aria-label={t("Budget used")}>
               <span style={{ width: `${share}%` }} />
             </div>
           ) : null}
@@ -70,25 +71,25 @@ export function UsageScreen() {
       </div>
 
       <section className="card tile">
-        <h2 className="title">Token Saver</h2>
-        <div className="saver-levels" role="radiogroup" aria-label="Token Saver level">
+        <h2 className="title">{t("Token Saver")}</h2>
+        <div className="saver-levels" role="radiogroup" aria-label={t("Token Saver level")}>
           {LEVELS.map((l) => (
             <label key={l.id} className={`saver-level ${ai.saver === l.id ? "on" : ""}`}>
               <input type="radio" name="saver" checked={ai.saver === l.id} onChange={() => void saveAi({ saver: l.id })} />
               <span>
-                <strong>{l.name}</strong>
+                <strong>{t(l.name)}</strong>
                 <br />
-                <span className="muted small">{l.text}</span>
+                <span className="muted small">{t(l.text)}</span>
               </span>
             </label>
           ))}
         </div>
         <div className="budget-row">
           <label className="small">
-            30-day token budget{" "}
-            <input inputMode="numeric" placeholder="No limit" value={budget} onChange={(e) => setBudget(e.target.value)} onBlur={saveBudget} onKeyDown={(e) => e.key === "Enter" && saveBudget()} />
+            {t("30-day token budget")}{" "}
+            <input inputMode="numeric" placeholder={t("No limit")} value={budget} onChange={(e) => setBudget(e.target.value)} onBlur={saveBudget} onKeyDown={(e) => e.key === "Enter" && saveBudget()} />
           </label>
-          <span className="muted small">When it is spent, the app refuses to send until you raise it. The limit is checked in the core, not only on screen.</span>
+          <span className="muted small">{t("When it is spent, the app refuses to send until you raise it. The limit is checked in the core, not only on screen.")}</span>
         </div>
         <div className="budget-row">
           <button
@@ -100,7 +101,7 @@ export function UsageScreen() {
               )
             }
           >
-            Clear saved copies
+            {t("Clear saved copies")}
           </button>
           {note && <span className="muted small">{note}</span>}
         </div>
@@ -108,13 +109,13 @@ export function UsageScreen() {
 
       {data && data.calls > 0 && (
         <>
-          <h2 className="title">By floor</h2>
+          <h2 className="title">{t("By floor")}</h2>
           <table className="usage-table card">
             <thead>
               <tr>
-                <th>Floor</th>
-                <th className="n">Requests</th>
-                <th className="n">Tokens</th>
+                <th>{t("Floor")}</th>
+                <th className="n">{t("Requests")}</th>
+                <th className="n">{t("Tokens")}</th>
               </tr>
             </thead>
             <tbody>
@@ -127,13 +128,13 @@ export function UsageScreen() {
               ))}
             </tbody>
           </table>
-          <h2 className="title">By model</h2>
+          <h2 className="title">{t("By model")}</h2>
           <table className="usage-table card">
             <thead>
               <tr>
-                <th>Model</th>
-                <th className="n">Requests</th>
-                <th className="n">Tokens</th>
+                <th>{t("Model")}</th>
+                <th className="n">{t("Requests")}</th>
+                <th className="n">{t("Tokens")}</th>
               </tr>
             </thead>
             <tbody>
@@ -152,19 +153,15 @@ export function UsageScreen() {
       )}
 
       <details className="usage-how">
-        <summary>How is this calculated?</summary>
+        <summary>{t("How is this calculated?")}</summary>
         <p className="small">
-          <strong>Tokens used</strong> are the numbers the provider reported for each request. If a provider did not report them, the request counts as 0 and the
-          floor log says “tokens not reported”.
+          <strong>{t("Tokens used")}</strong> {t("are the numbers the provider reported for each request. If a provider did not report them, the request counts as 0 and the floor log says “tokens not reported”.")}
         </p>
         <p className="small">
-          <strong>Tokens saved</strong> is an estimate. For each request the app also works out about how large it would have been without the Token Saver: every
-          skill of the floor in full, the whole previous answer instead of a short handoff, and no saved copies. It counts about 4 characters per token. The
-          difference between that and what was really used is shown as “about”.
+          <strong>{t("Tokens saved")}</strong> {t("is an estimate. For each request the app also works out about how large it would have been without the Token Saver: every skill of the floor in full, the whole previous answer instead of a short handoff, and no saved copies. It counts about 4 characters per token. The difference between that and what was really used is shown as “about”.")}
         </p>
         <p className="small">
-          <strong>Saved copies</strong>: the same request to the same model with the same Company Brief and charter is answered from the company folder for up to 7
-          days. Changing the brief or a charter changes the request, so an old answer is never reused. “Try again” always asks the provider.
+          <strong>{t("Saved copies")}</strong>{t(": the same request to the same model with the same Company Brief and charter is answered from the company folder for up to 7 days. Changing the brief or a charter changes the request, so an old answer is never reused. “Try again” always asks the provider.")}
         </p>
       </details>
     </div>

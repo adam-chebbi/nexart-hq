@@ -64,5 +64,10 @@
     "macOS": {
       "minimumSystemVersion": "11.0"
     }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IERERDNEODlENjIwQ0JGNzAKUldSd3Z3eGluZGpUM2NOVzlnSXJmRUc4dTdmdTJaRldYZzZtRXZsRjN3cjZ0V1ZyRVBiVlVtTlUK"
+    }
   }
 }

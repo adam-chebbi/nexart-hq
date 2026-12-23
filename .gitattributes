@@ -2,3 +2,7 @@
 *.png binary
 *.ico binary
 *.icns binary
+
+# Signed store files: byte-exact
+store/catalog.json -text
+store/catalog.json.sig -text

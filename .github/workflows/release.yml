@@ -25,6 +25,12 @@ jobs:
           - os: ubuntu-22.04
             args: ""
     runs-on: ${{ matrix.os }}
+    env:
+      # Built into the app (option_env! in the Rust core).
+      # The updater reads latest.json from the newest published release;
+      # it only appears there once you publish the draft.
+      NEXART_UPDATE_URL: https://github.com/${{ github.repository }}/releases/latest/download/latest.json
+      NEXART_STORE_URL: https://raw.githubusercontent.com/${{ github.repository }}/main/store
     steps:
       - uses: actions/checkout@v4
       - name: Linux libraries for Tauri
@@ -45,9 +51,15 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm test
+      - name: Skill Store catalog is signed
+        run: node scripts/build-store.mjs --check
       - uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Update signing (required): the key made by `pnpm tauri signer generate`.
+          # The public half is in src-tauri/tauri.conf.json (plugins.updater.pubkey).
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
           # Code signing: add these secrets to sign the installers.
           # Windows: see https://v2.tauri.app/distribute/sign/windows/
           # macOS: APPLE_CERTIFICATE, APPLE_CERTIFICATE_PASSWORD, APPLE_SIGNING_IDENTITY, APPLE_ID, APPLE_PASSWORD, APPLE_TEAM_ID
@@ -63,4 +75,5 @@ jobs:
           releaseBody: "Download the installer for your system below. The starter skills are included."
           releaseDraft: true
           prerelease: false
-          args: ${{ matrix.args }}
+          includeUpdaterJson: true
+          args: ${{ matrix.args }} --config '{"bundle":{"createUpdaterArtifacts":true}}'

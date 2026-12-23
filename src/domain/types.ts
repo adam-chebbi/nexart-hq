@@ -83,7 +83,15 @@ export interface CompanyEvent {
     | "skill_installed"
     | "skill_removed"
     | "skill_blocked"
-    | "restored";
+    | "restored"
+    | "post_saved"
+    | "post_deleted"
+    | "post_approved"
+    | "post_published"
+    | "leads_saved"
+    | "lead_opted_out"
+    | "lock_enabled"
+    | "lock_disabled";
   departmentId: DepartmentId | null;
   summary: string;
 }
@@ -92,7 +100,14 @@ export interface Snapshot {
   root: string;
   /** company.md as it is on disk. */
   brief: string;
-  state: { profile: Profile; departments: Department[]; approvals: Approval[]; skills?: InstalledSkill[] };
+  state: {
+    profile: Profile;
+    departments: Department[];
+    approvals: Approval[];
+    skills?: InstalledSkill[];
+    posts?: Post[];
+    leads?: Lead[];
+  };
   events: CompanyEvent[];
 }
 
@@ -126,6 +141,99 @@ export interface InstalledSkill {
   version: string;
   sha256: string;
   installedAt: number;
+  /** "bundled", "store", "unverified store" or "link". */
+  source?: string;
+  /** The version an update replaced, for a one-click return. */
+  previous?: { version: string; sha256: string } | null;
+}
+
+export interface StoreSkill extends CatalogSkill {
+  path: string;
+  license: string;
+  category: string;
+  changes: string;
+}
+
+export interface StoreCatalog {
+  name: string;
+  updated: string;
+  source: string;
+  verified: boolean;
+  note: string | null;
+  skills: StoreSkill[];
+}
+
+export interface LinkPreview {
+  url: string;
+  id: string;
+  title: string;
+  description: string;
+  sha256: string;
+  risks: string[];
+  text: string;
+}
+
+export interface LockStatus {
+  open: boolean;
+  encrypted: boolean;
+  unlocked: boolean;
+  remembered: boolean;
+  name: string | null;
+}
+
+export interface UpdateInfo {
+  version: string;
+  current: string;
+  notes: string | null;
+  date: string | null;
+}
+
+export type NetworkId = "instagram" | "facebook" | "linkedin" | "x" | "threads" | "tiktok" | "bluesky" | "mastodon";
+
+export interface Post {
+  id: string;
+  title: string;
+  text: string;
+  variants: Partial<Record<NetworkId, string>>;
+  networks: NetworkId[];
+  /** YYYY-MM-DD */
+  date: string;
+  time: string | null;
+  status: "draft" | "approved";
+  published: Partial<Record<NetworkId, { at: number; how: "direct" | "assisted"; url: string | null }>>;
+  createdAt: number;
+}
+
+export type PostInput = Pick<Post, "title" | "text" | "variants" | "networks" | "date"> & { id?: string; time?: string | null };
+
+export type LeadStatus = "new" | "contacted" | "replied" | "client" | "no";
+
+export interface Lead {
+  id: string;
+  name: string;
+  category: string;
+  address: string | null;
+  phone: string | null;
+  email: string | null;
+  website: string | null;
+  openingHours: string | null;
+  lat: number | null;
+  lon: number | null;
+  source: string;
+  sourceUrl: string;
+  fetchedAt: number;
+  license: string;
+  status: LeadStatus;
+  optedOut: boolean;
+  notes: string;
+}
+
+export interface ClientQuery {
+  category: string;
+  place: string;
+  country: string | null;
+  withoutWebsite: boolean;
+  limit: number;
 }
 
 /** Token use in the last 30 days, from .nexart/usage.jsonl. */

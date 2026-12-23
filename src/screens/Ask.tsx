@@ -6,8 +6,10 @@ import { allowedUnderFreeOnly, providerInfo } from "../domain/providers";
 import type { CatalogSkill, DepartmentId } from "../domain/types";
 import { floors, skillsFor, useStore } from "../store";
 import { Markdown } from "../ui/Markdown";
+import { t } from "../i18n";
 
-const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
+// Known messages are translated; others (from providers or the system) are shown as they come.
+const message = (e: unknown) => t(e instanceof Error ? e.message : String(e));
 
 interface Step {
   dept: DepartmentId;
@@ -100,8 +102,8 @@ export function AskPanel() {
       await addDraft({
         departmentId: s.dept,
         title: draftTitle(text, s.reply.text),
-        reason: `You asked: "${text.trim().slice(0, 140)}"${s.skill ? ` · skill: ${s.skill}` : ""}`,
-        affects: "Only you, until you approve it and use it.",
+        reason: t("You asked: \"{text}\"", { text: text.trim().slice(0, 140) }) + (s.skill ? ` · ${t("skill: {name}", { name: s.skill })}` : ""),
+        affects: t("Only you, until you approve it and use it."),
         content: s.reply.text,
         canUndo: true,
         source: { provider: providerInfo(s.reply.provider).name, model: s.reply.model, inputTokens: s.reply.inputTokens, outputTokens: s.reply.outputTokens },
@@ -115,11 +117,11 @@ export function AskPanel() {
 
   return (
     <div className="palette-backdrop" onMouseDown={close}>
-      <div className="ask-panel card" role="dialog" aria-label="Ask your company" onMouseDown={(e) => e.stopPropagation()}>
+      <div className="ask-panel card" role="dialog" aria-label={t("Ask your company")} onMouseDown={(e) => e.stopPropagation()}>
         <header className="ask-head">
-          <h2 className="title">Ask your company</h2>
+          <h2 className="title">{t("Ask your company")}</h2>
           <button className="btn btn-ghost btn-small" onClick={close}>
-            Close <kbd>Esc</kbd>
+            {t("Close")}{" "}<kbd>Esc</kbd>
           </button>
         </header>
 
@@ -127,7 +129,7 @@ export function AskPanel() {
           ref={input}
           className="ask-input"
           rows={3}
-          placeholder="Prepare an offer for the hotel that wrote yesterday…"
+          placeholder={t("Prepare an offer for the hotel that wrote yesterday…")}
           value={text}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {
@@ -137,25 +139,25 @@ export function AskPanel() {
 
         <div className="ask-meta">
           <label className="small">
-            Floor{" "}
+            {t("Floor")}{" "}
             <select value={chosen} onChange={(e) => setChosen(e.target.value as DepartmentId | "auto")}>
-              <option value="auto">Choose for me</option>
+              <option value="auto">{t("Choose for me")}</option>
               {open.map((f) => (
                 <option key={f.id} value={f.id}>
-                  {f.name} · {f.lead}
+                  {t(f.name)} · {t(f.lead)}
                 </option>
               ))}
             </select>
           </label>
           {ready ? (
             <span className="small muted">
-              Uses {provider!.name} · <code>{ai!.model}</code> {isFree && <span className="free-badge">Free</span>}
+              {t("Uses {name}", { name: provider!.name })} · <code>{ai!.model}</code> {isFree && <span className="free-badge">{t("Free")}</span>}
             </span>
           ) : ai?.stopped ? (
-            <span className="small">AI work is stopped. Resume it from the top bar.</span>
+            <span className="small">{t("AI work is stopped. Resume it from the top bar.")}</span>
           ) : (
             <span className="small">
-              No AI connected.{" "}
+              {t("No AI connected.")}{" "}
               <button
                 className="link"
                 onClick={() => {
@@ -163,17 +165,17 @@ export function AskPanel() {
                   go("settings");
                 }}
               >
-                Connect a provider
+                {t("Connect a provider")}
               </button>
             </span>
           )}
           {busy ? (
-            <button className="btn btn-danger" onClick={() => void stopAi()} title="Stop all AI work (Ctrl+Shift+S)">
-              Stop
+            <button className="btn btn-danger" onClick={() => void stopAi()} title={t("Stop all AI work (Ctrl+Shift+S)")}>
+              {t("Stop")}
             </button>
           ) : (
             <button className="btn btn-primary" disabled={!ready || !text.trim()} onClick={() => void send()}>
-              Prepare it
+              {t("Prepare it")}
             </button>
           )}
         </div>
@@ -182,19 +184,18 @@ export function AskPanel() {
           <p className="muted small ask-plan">
             {plan.length > 1 ? (
               <>
-                Plan: {plan.map((d) => DEPARTMENTS[d].name).join(" → ")}. Each floor passes a short note to the next.
+                {t("Plan: {floors}. Each floor passes a short note to the next.", { floors: plan.map((d) => t(DEPARTMENTS[d].name)).join(" → ") })}
               </>
             ) : (
-              <>Goes to {DEPARTMENTS[first.id].name}.</>
+              <>{t("Goes to {floor}.", { floor: t(DEPARTMENTS[first.id].name) })}</>
             )}
-            {skillHint && <> Skill: {skillHint.title}.</>}
+            {skillHint && <> {t("Skill: {name}.", { name: skillHint.title })}</>}
           </p>
         )}
-        {busy && <p className="small ask-plan">{DEPARTMENTS[busy].lead} is working…</p>}
+        {busy && <p className="small ask-plan">{t("{lead} is working…", { lead: t(DEPARTMENTS[busy].lead) })}</p>}
         {ready && !steps.length && !busy && (
           <p className="muted small ask-privacy">
-            Sends the Company Brief, the floor charter, a one-line list of its skills (the full text of only the matching one) and your request to {provider!.name}.
-            Nothing is published or sent anywhere else.
+            {t("Sends the Company Brief, the floor charter, a one-line list of its skills (the full text of only the matching one) and your request to {name}. Nothing is published or sent anywhere else.", { name: provider!.name })}
           </p>
         )}
 
@@ -206,11 +207,10 @@ export function AskPanel() {
 
         {steps.map((s) => (
           <div className="ask-reply" key={s.dept}>
-            {steps.length > 1 && <h3 className="ask-step">{DEPARTMENTS[s.dept].name}</h3>}
+            {steps.length > 1 && <h3 className="ask-step">{t(DEPARTMENTS[s.dept].name)}</h3>}
             <Markdown className="approval-content" text={s.reply.text} />
             <p className="muted small">
-              Prepared by {DEPARTMENTS[s.dept].lead}
-              {s.skill && <> with the skill “{s.skill}”</>} · {providerInfo(s.reply.provider).name} · {s.reply.model} · {tokens(s.reply)}
+              {s.skill ? t("Prepared by {lead} with the skill “{skill}”", { lead: t(DEPARTMENTS[s.dept].lead), skill: s.skill }) : t("Prepared by {lead}", { lead: t(DEPARTMENTS[s.dept].lead) })} · {providerInfo(s.reply.provider).name} · {s.reply.model} · {tokens(s.reply)}
               {s.reply.cached ? " · nothing left this computer" : " · the request left this computer"}
             </p>
           </div>
@@ -218,13 +218,13 @@ export function AskPanel() {
         {steps.length > 0 && !busy && (
           <div className="approval-actions">
             <button className="btn btn-primary" onClick={() => void keep()}>
-              Put {steps.length > 1 ? `all ${steps.length}` : "it"} on the Approvals desk
+              {steps.length > 1 ? t("Put all {n} on the Approvals desk", { n: steps.length }) : t("Put it on the Approvals desk")}
             </button>
-            <button className="btn" onClick={() => void send(true)} title="Ask the provider again instead of using the saved copy">
-              Try again
+            <button className="btn" onClick={() => void send(true)} title={t("Ask the provider again instead of using the saved copy")}>
+              {t("Try again")}
             </button>
             <button className="btn btn-ghost" onClick={close}>
-              Discard
+              {t("Discard")}
             </button>
           </div>
         )}

@@ -68,7 +68,7 @@ export interface AdaptiveQuestion {
 }
 
 // PRD 7.6 "Examples of adaptive questions". Every one can be skipped.
-const ADAPTIVE: Record<PackId, AdaptiveQuestion[]> = {
+export const ADAPTIVE: Record<PackId, AdaptiveQuestion[]> = {
   "shop-online": [
     { id: "orders_from", question: "Where do orders arrive?", why: "So Support and Operations watch the right place.", choices: ["Instagram messages", "My own website", "Etsy or a marketplace", "Several places"] },
     { id: "orders_week", question: "How many orders a week?", why: "To size the work and the reminders.", choices: ["Fewer than 10", "10 to 50", "More than 50", "None yet"] },

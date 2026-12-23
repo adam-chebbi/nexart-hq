@@ -2,6 +2,7 @@ import { useState } from "react";
 import { backend } from "../backend";
 import { DEPARTMENTS } from "../domain/departments";
 import { floors, useStore } from "../store";
+import { t } from "../i18n";
 
 /** Everything the company produced, as normal files (PRD principle 6). */
 export function FilesScreen() {
@@ -13,26 +14,26 @@ export function FilesScreen() {
   const open = (rel?: string) => backend.reveal(rel).catch((e: unknown) => setNote(e instanceof Error ? e.message : String(e)));
 
   const rows: { name: string; where: string; rel: string }[] = [
-    { name: "Company Brief", where: "Read by every agent", rel: "company.md" },
-    { name: "Decisions", where: "Board", rel: "board/decisions.md" },
+    { name: t("Company Brief"), where: t("Read by every agent"), rel: "company.md" },
+    { name: t("Decisions"), where: t("Board"), rel: "board/decisions.md" },
     ...floors(snapshot)
       .filter((d) => d.id !== "board")
-      .map((d) => ({ name: `${d.name} charter`, where: d.name, rel: `departments/${d.id}/charter.md` })),
-    ...approved.map((a) => ({ name: a.title, where: DEPARTMENTS[a.departmentId].name, rel: a.file as string })),
+      .map((d) => ({ name: t("{floor} charter", { floor: t(d.name) }), where: t(d.name), rel: `departments/${d.id}/charter.md` })),
+    ...approved.map((a) => ({ name: a.title, where: t(DEPARTMENTS[a.departmentId].name), rel: a.file as string })),
   ];
 
   return (
     <div className="page">
       <header className="page-head">
         <div>
-          <h1 className="title page-title">Files</h1>
+          <h1 className="title page-title">{t("Files")}</h1>
           <p className="muted">
-            Normal files in a normal folder. You can open them without Nexart HQ: <code className="path">{snapshot.root}</code>
+            {t("Normal files in a normal folder. You can open them without Nexart HQ:")}{" "}<code className="path">{snapshot.root}</code>
           </p>
         </div>
         {backend.kind === "desktop" && (
           <button className="btn btn-primary" onClick={() => open()}>
-            Open the folder
+            {t("Open the folder")}
           </button>
         )}
       </header>
@@ -42,11 +43,11 @@ export function FilesScreen() {
       <table className="files card">
         <thead>
           <tr>
-            <th>Name</th>
-            <th>Floor</th>
-            <th>Path</th>
+            <th>{t("Name")}</th>
+            <th>{t("Floor")}</th>
+            <th>{t("Path")}</th>
             <th>
-              <span className="sr-only">Actions</span>
+              <span className="sr-only">{t("Actions")}</span>
             </th>
           </tr>
         </thead>
@@ -59,7 +60,7 @@ export function FilesScreen() {
               <td>
                 {backend.kind === "desktop" && (
                   <button className="btn btn-ghost btn-small" onClick={() => open(r.rel)}>
-                    Open
+                    {t("Open")}
                   </button>
                 )}
               </td>
@@ -67,7 +68,7 @@ export function FilesScreen() {
           ))}
         </tbody>
       </table>
-      {approved.length === 0 && <p className="muted small">Approved work will be listed here, one file each.</p>}
+      {approved.length === 0 && <p className="muted small">{t("Approved work will be listed here, one file each.")}</p>}
     </div>
   );
 }

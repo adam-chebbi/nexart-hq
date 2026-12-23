@@ -17,7 +17,7 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::fs::{self, OpenOptions};
-use std::io::{BufRead, BufReader, Write};
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -90,6 +90,12 @@ pub struct State {
     /// Skills installed in this company's skills/ folder (PRD 12).
     #[serde(default)]
     pub skills: Vec<crate::skills::InstalledSkill>,
+    /// Social Desk posts (PRD 10.9).
+    #[serde(default)]
+    pub posts: Vec<crate::social::Post>,
+    /// Potential clients found in open data (PRD 10.6).
+    #[serde(default)]
+    pub leads: Vec<crate::clients::Lead>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -165,11 +171,73 @@ fn slug(input: &str) -> String {
 
 pub struct Workspace {
     root: PathBuf,
+    /// The key, when the company database is encrypted and unlocked (PRD X9).
+    lock: Option<crate::crypt::Lock>,
 }
 
 impl Workspace {
     pub fn open(root: PathBuf) -> Self {
-        Self { root }
+        Self { root, lock: None }
+    }
+
+    pub fn with_lock(mut self, lock: Option<crate::crypt::Lock>) -> Self {
+        self.lock = lock;
+        self
+    }
+
+    pub fn lock(&self) -> Option<&crate::crypt::Lock> {
+        self.lock.as_ref()
+    }
+
+    /// True when a password protects this company's records.
+    pub fn is_encrypted(&self) -> bool {
+        self.data(crate::crypt::LOCK_FILE).is_file()
+    }
+
+    pub fn lock_file(&self) -> Result<crate::crypt::LockFile, String> {
+        let text = fs::read_to_string(self.data(crate::crypt::LOCK_FILE)).map_err(err)?;
+        serde_json::from_str(&text).map_err(err)
+    }
+
+    /// Every file in .nexart that holds records, including backups.
+    fn record_files(&self) -> Vec<PathBuf> {
+        let mut files = vec![self.data(STATE_FILE), self.data(EVENTS_FILE), self.data("usage.jsonl")];
+        if let Ok(days) = fs::read_dir(self.data_dir().join(BACKUP_DIR)) {
+            for day in days.flatten() {
+                files.push(day.path().join(STATE_FILE));
+                files.push(day.path().join(EVENTS_FILE));
+            }
+        }
+        files
+    }
+
+    /// Encrypts the records with a new password. Saved answers are cleared
+    /// rather than converted.
+    pub fn enable_lock(&mut self, password: &str) -> Result<crate::crypt::Lock, String> {
+        if self.is_encrypted() {
+            return Err("This company already has a password.".into());
+        }
+        let (file, lock) = crate::crypt::create(password)?;
+        let _ = crate::saver::cache_clear(&self.data_dir());
+        for f in self.record_files() {
+            crate::crypt::convert_file(&f, None, Some(&lock))?;
+        }
+        write(&self.data(crate::crypt::LOCK_FILE), &serde_json::to_string_pretty(&file).map_err(err)?)?;
+        self.lock = Some(lock.clone());
+        self.append_event("lock_enabled", None, "The company records are now locked with a password")?;
+        Ok(lock)
+    }
+
+    /// Removes the password; the records become plain files again.
+    pub fn disable_lock(&mut self, password: &str) -> Result<(), String> {
+        let lock = crate::crypt::unlock(&self.lock_file()?, password)?;
+        let _ = crate::saver::cache_clear(&self.data_dir());
+        for f in self.record_files() {
+            crate::crypt::convert_file(&f, Some(&lock), None)?;
+        }
+        fs::remove_file(self.data(crate::crypt::LOCK_FILE)).map_err(err)?;
+        self.lock = None;
+        self.append_event("lock_disabled", None, "The password was removed from the company records")
     }
 
     pub fn root(&self) -> &Path {
@@ -245,12 +313,12 @@ impl Workspace {
             ws.append_event("approval_requested", Some(&a.department_id), &format!("{} is ready to check", a.title))?;
         }
 
-        ws.save_state(&State { profile: input.profile, departments: input.departments, approvals, skills: vec![] })?;
+        ws.save_state(&State { profile: input.profile, departments: input.departments, approvals, skills: vec![], posts: vec![], leads: vec![] })?;
         Ok(ws)
     }
 
     pub fn load_state(&self) -> Result<State, String> {
-        let text = fs::read_to_string(self.data(STATE_FILE)).map_err(err)?;
+        let text = crate::crypt::read_text(&self.data(STATE_FILE), self.lock())?;
         serde_json::from_str(&text).map_err(err)
     }
 
@@ -261,7 +329,7 @@ impl Workspace {
         self.backup_today();
         let tmp = path.with_extension("json.tmp");
         let text = serde_json::to_string_pretty(state).map_err(err)?;
-        write(&tmp, &text)?;
+        crate::crypt::write_text(&tmp, &text, self.lock())?;
         fs::rename(&tmp, &path).map_err(err)
     }
 
@@ -309,11 +377,11 @@ impl Workspace {
                 fs::copy(self.data(f), keep.join(f)).map_err(err)?;
             }
         }
-        // Check it parses before replacing anything.
-        let text = fs::read_to_string(src.join(STATE_FILE)).map_err(err)?;
+        // Check it opens and parses before replacing anything.
+        let text = crate::crypt::read_text(&src.join(STATE_FILE), self.lock())?;
         let _: State = serde_json::from_str(&text).map_err(|e| format!("That backup is damaged: {e}"))?;
         let tmp = self.data(STATE_FILE).with_extension("json.tmp");
-        write(&tmp, &text)?;
+        crate::crypt::write_text(&tmp, &text, self.lock())?;
         fs::rename(&tmp, self.data(STATE_FILE)).map_err(err)?;
         if src.join(EVENTS_FILE).is_file() {
             fs::copy(src.join(EVENTS_FILE), self.data(EVENTS_FILE)).map_err(err)?;
@@ -366,26 +434,15 @@ impl Workspace {
             department_id: department_id.map(str::to_owned),
             summary: summary.into(),
         };
-        let mut file = OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(self.data(EVENTS_FILE))
-            .map_err(err)?;
         let line = serde_json::to_string(&event).map_err(err)?;
-        writeln!(file, "{line}").map_err(err)
+        crate::crypt::append_line(&self.data(EVENTS_FILE), &line, self.lock())
     }
 
     pub fn read_events(&self) -> Result<Vec<Event>, String> {
-        let path = self.data(EVENTS_FILE);
-        if !path.exists() {
-            return Ok(vec![]);
-        }
-        let file = fs::File::open(path).map_err(err)?;
-        let mut events: Vec<Event> = BufReader::new(file)
-            .lines()
-            .map_while(Result::ok)
-            // A torn last line after a crash is skipped, not fatal.
-            .filter_map(|l| serde_json::from_str(&l).ok())
+        // A torn last line after a crash is skipped, not fatal.
+        let mut events: Vec<Event> = crate::crypt::read_lines(&self.data(EVENTS_FILE), self.lock())
+            .iter()
+            .filter_map(|l| serde_json::from_str(l).ok())
             .collect();
         if events.len() > SNAPSHOT_EVENTS {
             events.drain(..events.len() - SNAPSHOT_EVENTS);
@@ -616,6 +673,26 @@ mod tests {
         ws.restore(days[0]).unwrap();
         assert_eq!(ws.load_state().unwrap().approvals[0].status, ApprovalStatus::Waiting);
         assert!(fs::read_dir(root.join(".nexart/backups")).unwrap().flatten().any(|e| e.file_name().to_string_lossy().starts_with("before-restore")));
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn a_locked_company_keeps_working_and_hides_its_records() {
+        let root = temp_root("lock");
+        let mut ws = Workspace::create(root.clone(), sample()).unwrap();
+        ws.enable_lock("a long password").unwrap();
+        let id = ws.load_state().unwrap().approvals[0].id.clone();
+        ws.decide(&id, true, None).unwrap();
+        let raw = fs::read_to_string(root.join(".nexart/state.json")).unwrap_or_default();
+        assert!(!raw.contains("Lumina"), "state is not readable without the key");
+        assert!(!fs::read_to_string(root.join(".nexart/events.jsonl")).unwrap().contains("opened its doors"));
+        // Without the key, nothing opens.
+        assert!(Workspace::open(root.clone()).load_state().unwrap_err().starts_with("LOCKED"));
+        // The approved work stays a plain file.
+        assert!(fs::read_to_string(root.join("departments/marketing/work/a-week-of-post-ideas.md")).unwrap().contains("behind the scenes"));
+        assert!(ws.disable_lock("wrong one!").is_err());
+        ws.disable_lock("a long password").unwrap();
+        assert!(Workspace::open(root.clone()).read_events().unwrap().len() >= 4);
         fs::remove_dir_all(root).unwrap();
     }
 

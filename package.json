@@ -12,7 +12,8 @@
     "check": "tsc --noEmit",
     "skills": "node scripts/build-skills.mjs",
     "licenses": "node scripts/check-licenses.mjs",
-    "verify": "pnpm check && pnpm test && pnpm licenses && cd src-tauri && cargo test && cargo clippy --all-targets -- -D warnings"
+    "store": "node scripts/build-store.mjs",
+    "verify": "pnpm check && pnpm test && pnpm licenses && node scripts/build-store.mjs --check && cd src-tauri && cargo test && cargo clippy --all-targets -- -D warnings"
   },
   "dependencies": {
     "@fontsource-variable/fraunces": "^5.3.2",

@@ -215,3 +215,14 @@
   max-height: 420px;
   overflow: auto;
 }
+.lock-form {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  max-width: 640px;
+}
+.lock-form .check,
+.lock-form .btn {
+  grid-column: 1 / -1;
+  justify-self: start;
+}

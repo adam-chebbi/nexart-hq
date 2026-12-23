@@ -11,8 +11,17 @@ import type {
   CompanyEvent,
   Department,
   DepartmentId,
+  ClientQuery,
   InstalledSkill,
+  Lead,
+  LeadStatus,
+  LinkPreview,
+  LockStatus,
+  NetworkId,
   NewApproval,
+  PostInput,
+  StoreCatalog,
+  UpdateInfo,
   NewCompany,
   Snapshot,
   UsageSummary,
@@ -27,6 +36,8 @@ export interface AiStatus {
   provider: ProviderId | null;
   model: string | null;
   urls: Partial<Record<ProviderId, string>>;
+  /** An extra Skill Store address (https). */
+  storeUrl: string | null;
   /** Token Saver level (PRD 13.4). */
   saver: SaverLevel;
   /** Most tokens in any 30 days; null means no limit. */
@@ -88,6 +99,31 @@ export interface Backend {
   cacheClear(): Promise<number>;
   backups(): Promise<number[]>;
   restore(day: number): Promise<Snapshot>;
+  lockStatus(): Promise<LockStatus>;
+  unlock(password: string, rememberHere: boolean): Promise<Snapshot>;
+  lockEnable(password: string, rememberHere: boolean): Promise<Snapshot>;
+  lockDisable(password: string): Promise<Snapshot>;
+  lockNow(): Promise<void>;
+  storeCatalog(): Promise<StoreCatalog>;
+  storePreview(id: string): Promise<string>;
+  storeInstall(id: string): Promise<Snapshot>;
+  linkPreview(url: string): Promise<LinkPreview>;
+  linkInstall(url: string, sha256: string, department: DepartmentId): Promise<Snapshot>;
+  skillRollback(id: string): Promise<Snapshot>;
+  updateCheck(): Promise<UpdateInfo | null>;
+  updateInstall(): Promise<void>;
+  socialSave(post: PostInput): Promise<Snapshot>;
+  socialDelete(id: string): Promise<Snapshot>;
+  socialApprove(ids: string[]): Promise<Snapshot>;
+  socialMarkPublished(id: string, network: NetworkId): Promise<Snapshot>;
+  socialPublish(id: string, network: NetworkId): Promise<Snapshot>;
+  socialAccounts(): Promise<Partial<Record<NetworkId, string>>>;
+  socialConnect(network: NetworkId, who: string, secret: string): Promise<Partial<Record<NetworkId, string>>>;
+  socialDisconnect(network: NetworkId): Promise<Partial<Record<NetworkId, string>>>;
+  clientsSearch(query: ClientQuery): Promise<Lead[]>;
+  clientsSave(leads: Lead[]): Promise<Snapshot>;
+  clientsUpdate(id: string, status: LeadStatus, notes: string): Promise<Snapshot>;
+  clientsOptOut(id: string): Promise<Snapshot>;
 }
 
 const desktop: Backend = {
@@ -117,6 +153,31 @@ const desktop: Backend = {
   cacheClear: () => invoke<number>("cache_clear"),
   backups: () => invoke<number[]>("backups_list"),
   restore: (day) => invoke<Snapshot>("backup_restore", { day }),
+  lockStatus: () => invoke<LockStatus>("lock_status"),
+  unlock: (password, rememberHere) => invoke<Snapshot>("lock_unlock", { password, rememberHere }),
+  lockEnable: (password, rememberHere) => invoke<Snapshot>("lock_enable", { password, rememberHere }),
+  lockDisable: (password) => invoke<Snapshot>("lock_disable", { password }),
+  lockNow: () => invoke("lock_now"),
+  storeCatalog: () => invoke<StoreCatalog>("store_catalog"),
+  storePreview: (id) => invoke<string>("store_preview", { id }),
+  storeInstall: (id) => invoke<Snapshot>("store_install", { id }),
+  linkPreview: (url) => invoke<LinkPreview>("skill_link_preview", { url }),
+  linkInstall: (url, sha256, department) => invoke<Snapshot>("skill_link_install", { url, sha256, department }),
+  skillRollback: (id) => invoke<Snapshot>("skill_rollback", { id }),
+  updateCheck: () => invoke<UpdateInfo | null>("update_check"),
+  updateInstall: () => invoke("update_install"),
+  socialSave: (post) => invoke<Snapshot>("social_save", { post }),
+  socialDelete: (id) => invoke<Snapshot>("social_delete", { id }),
+  socialApprove: (ids) => invoke<Snapshot>("social_approve", { ids }),
+  socialMarkPublished: (id, network) => invoke<Snapshot>("social_mark_published", { id, network }),
+  socialPublish: (id, network) => invoke<Snapshot>("social_publish", { id, network }),
+  socialAccounts: () => invoke("social_accounts"),
+  socialConnect: (network, who, secret) => invoke("social_connect", { network, who, secret }),
+  socialDisconnect: (network) => invoke("social_disconnect", { network }),
+  clientsSearch: (query) => invoke<Lead[]>("clients_search", { query }),
+  clientsSave: (leads) => invoke<Snapshot>("clients_save", { leads }),
+  clientsUpdate: (id, status, notes) => invoke<Snapshot>("clients_update", { id, status, notes }),
+  clientsOptOut: (id) => invoke<Snapshot>("clients_opt_out", { id }),
 };
 
 const CATALOG = (catalogFile as { skills: CatalogSkill[] }).skills;
@@ -125,6 +186,7 @@ function toInstalled(c: CatalogSkill): InstalledSkill {
   return { id: c.id, title: c.title, description: c.description, department: c.department, version: c.version, sha256: c.sha256, installedAt: Date.now() };
 }
 
+export const DESKTOP_ONLY_FEATURE = "This works in the desktop app.";
 const DESKTOP_ONLY = "AI providers work in the desktop app, where keys are kept in the system vault.";
 
 const KEY = "nexart-hq:browser-company";
@@ -147,7 +209,7 @@ function browserBackend(): Backend {
     return s;
   };
   let memory = read();
-  let aiPreview: AiStatus = { freeOnly: true, provider: null, model: null, urls: {}, keys: {}, saver: "balanced", budget: null, stopped: false };
+  let aiPreview: AiStatus = { freeOnly: true, provider: null, model: null, urls: {}, keys: {}, saver: "balanced", budget: null, storeUrl: null, stopped: false };
   let n = 0;
   const event = (kind: CompanyEvent["kind"], departmentId: CompanyEvent["departmentId"], summary: string): CompanyEvent => ({
     id: `evt-${Date.now()}-${n++}`,
@@ -318,6 +380,99 @@ function browserBackend(): Backend {
     },
     async restore() {
       throw new Error("Backups work in the desktop app.");
+    },
+    async lockStatus() {
+      return { open: !!memory, encrypted: false, unlocked: true, remembered: false, name: null };
+    },
+    async unlock() {
+      throw new Error(DESKTOP_ONLY_FEATURE);
+    },
+    async lockEnable() {
+      throw new Error(DESKTOP_ONLY_FEATURE);
+    },
+    async lockDisable() {
+      throw new Error(DESKTOP_ONLY_FEATURE);
+    },
+    async lockNow() {},
+    async storeCatalog() {
+      throw new Error(DESKTOP_ONLY_FEATURE);
+    },
+    async storePreview() {
+      throw new Error(DESKTOP_ONLY_FEATURE);
+    },
+    async storeInstall() {
+      throw new Error(DESKTOP_ONLY_FEATURE);
+    },
+    async linkPreview() {
+      throw new Error(DESKTOP_ONLY_FEATURE);
+    },
+    async linkInstall() {
+      throw new Error(DESKTOP_ONLY_FEATURE);
+    },
+    async skillRollback() {
+      throw new Error(DESKTOP_ONLY_FEATURE);
+    },
+    async updateCheck() {
+      throw new Error(DESKTOP_ONLY_FEATURE);
+    },
+    async updateInstall() {},
+    async socialSave(input) {
+      const m = need();
+      const posts = [...(m.state.posts ?? [])];
+      const i = posts.findIndex((p) => p.id === input.id);
+      if (i >= 0) {
+        const old = posts[i];
+        const changed = old.text !== input.text || JSON.stringify(old.variants) !== JSON.stringify(input.variants) || old.networks.join() !== input.networks.join();
+        posts[i] = { ...old, ...input, time: input.time ?? null, status: changed ? "draft" : old.status };
+      } else {
+        posts.push({ ...input, id: `post-${Date.now()}`, time: input.time ?? null, status: "draft", published: {}, createdAt: Date.now() });
+      }
+      return update({ ...m.state, posts }, [event("post_saved", "marketing", `Post planned: ${input.title || input.text.slice(0, 40)}`)]);
+    },
+    async socialDelete(id) {
+      const m = need();
+      return update({ ...m.state, posts: (m.state.posts ?? []).filter((p) => p.id !== id) }, []);
+    },
+    async socialApprove(ids) {
+      const m = need();
+      const posts = (m.state.posts ?? []).map((p) => (ids.includes(p.id) ? { ...p, status: "approved" as const } : p));
+      return update({ ...m.state, posts }, [event("post_approved", "marketing", `You approved ${ids.length} posts`)]);
+    },
+    async socialMarkPublished(id, network) {
+      const m = need();
+      const posts = (m.state.posts ?? []).map((p) =>
+        p.id === id ? { ...p, published: { ...p.published, [network]: { at: Date.now(), how: "assisted" as const, url: null } } } : p,
+      );
+      return update({ ...m.state, posts }, [event("post_published", "marketing", `Published on ${network} (assisted)`)]);
+    },
+    async socialPublish() {
+      throw new Error(DESKTOP_ONLY_FEATURE);
+    },
+    async socialAccounts() {
+      return {};
+    },
+    async socialConnect() {
+      throw new Error(DESKTOP_ONLY_FEATURE);
+    },
+    async socialDisconnect() {
+      return {};
+    },
+    async clientsSearch() {
+      throw new Error(DESKTOP_ONLY_FEATURE);
+    },
+    async clientsSave(leads) {
+      const m = need();
+      const list = [...(m.state.leads ?? [])];
+      for (const l of leads) if (!list.some((x) => x.id === l.id)) list.push(l);
+      return update({ ...m.state, leads: list }, []);
+    },
+    async clientsUpdate(id, status, notes) {
+      const m = need();
+      return update({ ...m.state, leads: (m.state.leads ?? []).map((l) => (l.id === id ? { ...l, status, notes } : l)) }, []);
+    },
+    async clientsOptOut(id) {
+      const m = need();
+      return update({ ...m.state, leads: (m.state.leads ?? []).map((l) => (l.id === id ? { ...l, optedOut: true, status: "no" as const } : l)) }, []);
     },
   };
 }

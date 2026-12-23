@@ -39,6 +39,23 @@ pub struct InstalledSkill {
     pub version: String,
     pub sha256: String,
     pub installed_at: u64,
+    /// "bundled", "store" or "link" (PRD S9: links are marked unverified).
+    #[serde(default = "bundled")]
+    pub source: String,
+    /// The version this one replaced, kept for a one-click return (PRD S6).
+    #[serde(default)]
+    pub previous: Option<Previous>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Previous {
+    pub version: String,
+    pub sha256: String,
+}
+
+fn bundled() -> String {
+    "bundled".into()
 }
 
 // Keep in sync with RISKS in scripts/build-skills.mjs.
@@ -85,15 +102,42 @@ fn safe_id(id: &str) -> Result<(), String> {
 pub fn install(skills_dir: &Path, company_root: &Path, entry: &CatalogEntry, now: u64) -> Result<InstalledSkill, String> {
     safe_id(&entry.id)?;
     let text = fs::read_to_string(skills_dir.join(&entry.id).join("SKILL.md")).map_err(|e| format!("{}: {e}", entry.title))?;
-    if checksum(&text) != entry.sha256 {
+    install_text(company_root, entry, &text, now, "bundled", None)
+}
+
+/// Checks a skill text against its pinned checksum and the scan, then
+/// writes it into the company. An installed older version is kept in
+/// .nexart/skill-versions so it can be put back.
+pub fn install_text(
+    company_root: &Path,
+    entry: &CatalogEntry,
+    text: &str,
+    now: u64,
+    source: &str,
+    current: Option<&InstalledSkill>,
+) -> Result<InstalledSkill, String> {
+    safe_id(&entry.id)?;
+    if entry.level != "text" {
+        return Err(format!("\"{}\" uses tools or runs code. This version of Nexart HQ installs text-only skills.", entry.title));
+    }
+    if checksum(text) != entry.sha256 {
         return Err(format!("\"{}\" does not match its checksum and was not installed.", entry.title));
     }
-    let risks = scan(&text);
+    let risks = scan(text);
     if !risks.is_empty() {
         return Err(format!("\"{}\" was blocked: it {}.", entry.title, risks.join(", ")));
     }
     let dir = company_root.join("skills").join(&entry.id);
     fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let mut previous = None;
+    if let Some(old) = current.filter(|o| o.sha256 != entry.sha256) {
+        let keep = company_root.join(".nexart").join("skill-versions").join(&entry.id);
+        fs::create_dir_all(&keep).map_err(|e| e.to_string())?;
+        if let Ok(old_text) = fs::read_to_string(dir.join("SKILL.md")) {
+            fs::write(keep.join(format!("{}.md", old.sha256)), old_text).map_err(|e| e.to_string())?;
+            previous = Some(Previous { version: old.version.clone(), sha256: old.sha256.clone() });
+        }
+    }
     fs::write(dir.join("SKILL.md"), text.replace("\r\n", "\n")).map_err(|e| e.to_string())?;
     Ok(InstalledSkill {
         id: entry.id.clone(),
@@ -103,7 +147,54 @@ pub fn install(skills_dir: &Path, company_root: &Path, entry: &CatalogEntry, now
         version: entry.version.clone(),
         sha256: entry.sha256.clone(),
         installed_at: now,
+        source: source.into(),
+        previous,
     })
+}
+
+/// Puts back the version an update replaced (PRD S6). The newer text is
+/// kept too, so going back can itself be undone.
+pub fn rollback(company_root: &Path, skill: &InstalledSkill) -> Result<InstalledSkill, String> {
+    safe_id(&skill.id)?;
+    let prev = skill.previous.clone().ok_or("There is no earlier version of this skill.")?;
+    let keep = company_root.join(".nexart").join("skill-versions").join(&skill.id);
+    let old_text = fs::read_to_string(keep.join(format!("{}.md", prev.sha256))).map_err(|_| "The earlier version is not there any more.".to_string())?;
+    if checksum(&old_text) != prev.sha256 {
+        return Err("The earlier version was changed on disk and was not put back.".into());
+    }
+    let live = company_root.join("skills").join(&skill.id).join("SKILL.md");
+    let new_text = fs::read_to_string(&live).map_err(|e| e.to_string())?;
+    fs::write(keep.join(format!("{}.md", skill.sha256)), new_text).map_err(|e| e.to_string())?;
+    fs::write(&live, old_text).map_err(|e| e.to_string())?;
+    Ok(InstalledSkill {
+        version: prev.version,
+        sha256: prev.sha256,
+        previous: Some(Previous { version: skill.version.clone(), sha256: skill.sha256.clone() }),
+        ..skill.clone()
+    })
+}
+
+/// Reads `name:` and `description:` from a SKILL.md frontmatter.
+pub fn frontmatter(text: &str) -> (Option<String>, Option<String>) {
+    let t = text.trim_start();
+    let Some(rest) = t.strip_prefix("---") else { return (None, None) };
+    let Some(end) = rest.find("\n---") else { return (None, None) };
+    let mut name = None;
+    let mut desc = None;
+    for line in rest[..end].lines() {
+        let line = line.trim();
+        let value = |k: &str| line.strip_prefix(k).map(|v| v.trim().trim_matches('"').to_string());
+        if let Some(v) = value("name:") {
+            name = Some(v);
+        } else if let Some(v) = value("description:") {
+            desc = Some(v);
+        }
+    }
+    (name, desc)
+}
+
+pub fn valid_id(id: &str) -> bool {
+    safe_id(id).is_ok()
 }
 
 /// Moves a skill out of use. The file is kept under .nexart/removed-skills,
@@ -178,6 +269,30 @@ mod tests {
     fn ids_cannot_leave_the_folder() {
         assert!(safe_id("../evil").is_err());
         assert!(safe_id("daily-plan").is_ok());
+    }
+
+    #[test]
+    fn update_keeps_the_old_version_and_rollback_restores_it() {
+        let root = std::env::temp_dir().join(format!("nexart-roll-{}", crate::workspace::now_ms()));
+        let v1 = "---\nname: x\ndescription: d\n---\nOne";
+        let v2 = "---\nname: x\ndescription: d\n---\nTwo";
+        let entry = |text: &str, version: &str| CatalogEntry {
+            id: "x".into(), title: "X".into(), description: "d".into(), department: "ceo".into(),
+            version: version.into(), level: "text".into(), author: "a".into(), bytes: 0, sha256: checksum(text),
+        };
+        let a = install_text(&root, &entry(v1, "1.0.0"), v1, 0, "store", None).unwrap();
+        let b = install_text(&root, &entry(v2, "1.1.0"), v2, 1, "store", Some(&a)).unwrap();
+        assert_eq!(b.previous.as_ref().unwrap().version, "1.0.0");
+        let c = rollback(&root, &b).unwrap();
+        assert_eq!(c.version, "1.0.0");
+        assert!(read(&root, "x").unwrap().ends_with("One"));
+        // A wrong checksum or a skill that runs code is refused.
+        assert!(install_text(&root, &entry(v1, "1"), v2, 0, "store", None).is_err());
+        let mut code = entry(v1, "1");
+        code.level = "code".into();
+        assert!(install_text(&root, &code, v1, 0, "store", None).is_err());
+        assert_eq!(frontmatter(v1), (Some("x".into()), Some("d".into())));
+        let _ = fs::remove_dir_all(root);
     }
 
     #[test]

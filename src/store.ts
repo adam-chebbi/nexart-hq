@@ -2,8 +2,9 @@ import { create } from "zustand";
 import { backend, type AiSettings, type AiStatus } from "./backend";
 import { sortFloors } from "./domain/departments";
 import type { Approval, Department, DepartmentId, NewApproval, NewCompany, Snapshot } from "./domain/types";
+import { applyLang, getLang, type Lang } from "./i18n";
 
-export type Screen = "tower" | "today" | "approvals" | "skills" | "usage" | "files" | "settings";
+export type Screen = "tower" | "today" | "approvals" | "social" | "clients" | "skills" | "usage" | "files" | "settings";
 
 /** The Ask panel: a request for the company, optionally for one floor. */
 export interface AskState {
@@ -55,6 +56,11 @@ interface Store {
   /** The floor that just opened, so it rises in once. */
   risen: DepartmentId | null;
   addFloor(dept: Department): Promise<void>;
+  lang: Lang;
+  setLang(lang: Lang): void;
+  /** The open company is encrypted and waits for its password (PRD X9). */
+  locked: string | null;
+  unlock(password: string, remember: boolean): Promise<boolean>;
 }
 
 const SIMPLE_KEY = "nexart-hq:simple-view";
@@ -90,6 +96,22 @@ export const useStore = create<Store>((set, get) => ({
   ask: null,
   working: null,
   risen: null,
+  lang: getLang(),
+  locked: null,
+
+  setLang(lang) {
+    applyLang(lang);
+    set({ lang });
+  },
+  async unlock(password, remember) {
+    try {
+      set({ snapshot: await backend.unlock(password, remember), locked: null, error: null });
+      return true;
+    } catch (e) {
+      set({ error: message(e) });
+      return false;
+    }
+  },
 
   async apply(change) {
     try {
@@ -120,7 +142,14 @@ export const useStore = create<Store>((set, get) => ({
 
   async init() {
     try {
-      const [snapshot, ai] = await Promise.all([backend.load(), backend.aiStatus().catch(() => null)]);
+      applyLang(getLang());
+      const lock = await backend.lockStatus().catch(() => null);
+      const ai = await backend.aiStatus().catch(() => null);
+      if (lock?.open && lock.encrypted && !lock.unlocked) {
+        set({ ai, locked: lock.name ?? "", loaded: true });
+        return;
+      }
+      const snapshot = await backend.load();
       set({ snapshot, ai, loaded: true });
     } catch (e) {
       set({ loaded: true, error: message(e) });

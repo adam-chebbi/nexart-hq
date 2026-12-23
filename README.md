@@ -41,11 +41,34 @@ What works now. Everything except "Ask your company" works with no AI and no int
 | Emergency stop: "Stop AI" or `Ctrl+Shift+S` cancels requests in flight and blocks new ones until "Resume AI" | X4 | Working |
 | Daily backups of the company state (14 days kept) and restore that saves the present first | X8 | Working |
 | Settings → About lists every open-source part and its license | O2 | Working |
+| French interface: EN/FR switch in the top bar and Settings; agents write in the Brief's language | 9 | Working |
+| Social Desk: week calendar, write once, adapt per network (by rule or with AI), approve, publish | 7.3 | Working; direct publishing for Bluesky and Mastodon, assisted for the others |
+| Find clients: businesses from OpenStreetMap by category and city, saved list with status, opt-out that is permanent, contact rules per country | 7.4 | Working |
+| Password lock: the `.nexart` records encrypted with XChaCha20-Poly1305, key from Argon2id | X6 | Working |
+| Skill Store: signed catalog downloaded from outside the app, update and roll back; install from a link after reading the full text | 12 (S4, S6) | Working |
+| Signed auto-updater: check, download, verify, install and restart | 16 | Working once a release is published (see below) |
 
-Not built yet: Social Desk, client search, French interface, a signed
-auto-updater, encryption of the company folder, and a Skill Store that
-downloads skills from outside the app. The Tower shows an agent as "working"
-only while a real AI request for its floor is in flight.
+The Tower shows an agent as "working" only while a real AI request for its
+floor is in flight.
+
+### What the new parts do and don't do
+
+- **Password lock** encrypts the records in `.nexart/` (state, log, usage,
+  saved answers, backups). The Markdown files stay plain on purpose, so any
+  app can read them. A forgotten password cannot be recovered. "Remember on
+  this computer" keeps the key in the system vault.
+- **Social Desk** publishes directly only where it is free and allowed
+  (Bluesky with an app password, Mastodon with a `write:statuses` token).
+  For Instagram, Facebook, LinkedIn, X, Threads and TikTok the app copies
+  the approved text and opens the network's page; you press Publish.
+- **Find clients** uses public business data from OpenStreetMap (Nominatim
+  and Overpass, ODbL). Every lead keeps its source and date. An opt-out is
+  never lifted, even by a new search.
+- **Skill Store**: the official catalog (`store/`) is signed with ed25519.
+  The app refuses an official catalog whose signature does not match the key
+  built into it, checks each skill's sha256, and scans it before install.
+  Skills from a link are shown in full and installed only with the exact
+  text you read.
 
 ## Skills
 
@@ -134,6 +157,7 @@ pnpm test           # interface rules (Vitest)
 pnpm check          # TypeScript
 pnpm skills         # rebuild and scan the skill catalog
 pnpm licenses       # license check; writes src/generated/third-party.json
+pnpm store          # sign the Skill Store catalog (store/); --check verifies it
 pnpm verify         # all of the above plus cargo test and clippy
 pnpm tauri build    # installers, with the skills inside
 ```
@@ -143,6 +167,27 @@ checks, `cargo test` and `clippy -D warnings` on Windows, macOS and Linux.
 Pushing a `v*` tag runs `release.yml`, which builds the installers and
 attaches them to a draft GitHub release. Add signing secrets there before
 the first public release.
+
+### Keys and secrets
+
+Two signing keys live outside the repo, in `~/.nexart-hq/`. Back them up:
+losing one means existing installs can no longer verify what you ship.
+
+| File | Used for |
+|---|---|
+| `store-signing-key.pem` | Signs `store/catalog.json` (`pnpm store`). Its public half is `src-tauri/store-public-key.txt`. |
+| `updater.key` (+ `updater-key-password.txt`) | Signs updates. Its public half is `plugins.updater.pubkey` in `src-tauri/tauri.conf.json`. |
+
+GitHub secrets for `release.yml`:
+
+- `TAURI_SIGNING_PRIVATE_KEY`: the contents of `updater.key`
+- `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`: its password
+
+The release build sets `NEXART_UPDATE_URL` (the `latest.json` of the newest
+published release) and `NEXART_STORE_URL` (`store/` on `main`). Updates reach
+users only after you publish the draft release. A local build without these
+variables says updates are not set up, and the Skill Store uses its address
+from Settings or the last verified copy.
 
 The browser mode keeps its data in `localStorage`, cannot open folders and
 cannot call AI providers (keys live in the desktop app's system vault). Use it
@@ -155,17 +200,23 @@ src/
   domain/        rules with no UI: departments, onboarding, starter work, providers, prompts
   backend/       one door to the data: Tauri commands, or the browser stand-in
   store.ts       app state; agent states are derived from real data only
-  screens/       Onboarding, Shell (top bar, menu, status, Ctrl+K), Tower, Approvals, Today, Skills, Usage, Files, Settings
+  screens/       Onboarding, Unlock, Shell (top bar, menu, status, Ctrl+K), Tower, Today, Approvals, Social, Clients, Skills, Usage, Files, Settings
   tower/         the 3D scene (Three.js via React Three Fiber), loaded on demand
   ui/            theme tokens, logo, Markdown reader, external links
 src-tauri/src/
   workspace.rs   the company folder: state, event log, the only place approvals change
   ai.rs          providers, keys in the vault, the Free only rule, model lists, chat
   saver.rs       Token Saver: cleaning, memory, caps, saved copies, usage ledger, budget
-  skills.rs      skill catalog, checksums, safety scan, install and removal
-  lib.rs         Tauri commands, emergency stop
+  skills.rs      skill catalog, checksums, safety scan, install, update, rollback, removal
+  store.rs       Skill Store: signed catalog, download, install from a link
+  crypt.rs       password lock for the .nexart records
+  social.rs      Social Desk posts, network limits, Bluesky and Mastodon publishing
+  clients.rs     client search on OpenStreetMap, saved leads, opt-outs
+  lib.rs         Tauri commands, emergency stop, updater
+src/i18n/        t(), the French dictionary, and a test that fails on any missing string
 skills/          starter skills and catalog.json (bundled into the installer)
-scripts/         build-skills.mjs, check-licenses.mjs
+store/           the Skill Store: skills, catalog.json and its signature
+scripts/         build-skills.mjs, build-store.mjs, check-licenses.mjs, i18n-wrap.mjs
 ```
 
 A company lives in `Documents/Nexart HQ/<Company name>/`:
@@ -175,13 +226,14 @@ company.md                 Company Brief, read by every agent
 board/decisions.md         every approval and rejection
 departments/<id>/charter.md
 departments/<id>/work/     approved results, one file each
-.nexart/state.json         profile, departments, approvals
 skills/<id>/SKILL.md       installed skills
-.nexart/state.json         profile, departments, approvals, installed skills
+.nexart/state.json         profile, departments, approvals, skills, posts, leads
 .nexart/events.jsonl       append-only event log
 .nexart/usage.jsonl        tokens per request
 .nexart/cache/             saved copies of answers (7 days)
 .nexart/backups/<day>/     daily backups
+.nexart/skill-versions/    the previous text of updated skills (for rollback)
+.nexart/lock.json          only when a password lock is on (salt and check, no key)
 ```
 
 "Start another company" in the company menu only closes the company in the

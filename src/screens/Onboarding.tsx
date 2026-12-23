@@ -18,6 +18,7 @@ import type { DepartmentId, Profile } from "../domain/types";
 import { useStore } from "../store";
 import { Mark, PRODUCT_NAME, Wordmark } from "../ui/brand";
 import "./onboarding.css";
+import { t } from "../i18n";
 
 const DRAFT_KEY = "nexart-hq:onboarding-draft";
 
@@ -127,11 +128,11 @@ export function Onboarding() {
       <header className="onb-head">
         <div className="onb-brand">
           <Wordmark height={20} />
-          <span className="hq">HQ</span>
+          <span className="hq">{t("HQ")}</span>
         </div>
         {index === 0 && (
           <button className="btn btn-ghost btn-small" onClick={() => open(DEMO, suggestFloors(DEMO))} disabled={opening}>
-            Just looking? Open a demo company
+            {t("Just looking? Open a demo company")}
           </button>
         )}
       </header>
@@ -145,26 +146,26 @@ export function Onboarding() {
             <div className="onb-actions">
               {index > 0 && (
                 <button className="btn btn-ghost" onClick={back}>
-                  Back
+                  {t("Back")}
                 </button>
               )}
               {!isLast && step.kind !== "sentence" && (
                 <button className="btn btn-ghost" onClick={index >= CORE.length ? skipRest : next}>
-                  {index >= CORE.length ? "Skip the rest" : "Skip"}
+                  {index >= CORE.length ? t("Skip the rest") : t("Skip")}
                 </button>
               )}
               {isLast ? (
                 <>
                   <button className="btn" onClick={() => jumpTo("sentence")}>
-                    Change something
+                    {t("Change something")}
                   </button>
                   <button className="btn btn-primary" onClick={() => open(profile, floors)} disabled={opening}>
-                    {opening ? "Opening…" : "Looks right, open the doors"}
+                    {opening ? t("Opening…") : t("Looks right, open the doors")}
                   </button>
                 </>
               ) : (
                 <button className="btn btn-primary" onClick={next} disabled={!canContinue}>
-                  Continue
+                  {t("Continue")}
                 </button>
               )}
             </div>
@@ -203,11 +204,11 @@ function StepView({ step, profile, floors, update, setFloors, onEnter }: StepPro
   switch (step.kind) {
     case "sentence":
       return (
-        <Ask title="What are we building?" hint="One sentence is enough. You can change it later.">
+        <Ask title={t("What are we building?")} hint="One sentence is enough. You can change it later.">
           <textarea
             autoFocus
             className="onb-input onb-sentence"
-            placeholder="I sell handmade candles on Instagram."
+            placeholder={t("I sell handmade candles on Instagram.")}
             value={profile.sentence}
             maxLength={280}
             onChange={(e) => update({ sentence: e.target.value, pack: detectPack(e.target.value) })}
@@ -223,18 +224,18 @@ function StepView({ step, profile, floors, update, setFloors, onEnter }: StepPro
     case "name": {
       const ideas = suggestNames(profile.sentence);
       return (
-        <Ask title="What is the company called?" hint="Not sure yet? That's fine. Pick an idea or skip.">
+        <Ask title={t("What is the company called?")} hint="Not sure yet? That's fine. Pick an idea or skip.">
           <input
             autoFocus
             className="onb-input"
-            placeholder="Company name"
+            placeholder={t("Company name")}
             value={profile.name ?? ""}
             maxLength={60}
             onChange={(e) => update({ name: e.target.value || null })}
             onKeyDown={(e) => e.key === "Enter" && onEnter()}
           />
           <div className="chips">
-            <span className="muted">Ideas:</span>
+            <span className="muted">{t("Ideas:")}</span>
             {ideas.map((n) => (
               <button key={n} className="chip" onClick={() => update({ name: n })}>
                 {n}
@@ -246,19 +247,19 @@ function StepView({ step, profile, floors, update, setFloors, onEnter }: StepPro
     }
     case "stage":
       return (
-        <Ask title="Where are you now?">
+        <Ask title={t("Where are you now?")}>
           <Choices options={STAGES} selected={profile.stage ? [profile.stage] : []} onPick={(v) => update({ stage: v })} />
         </Ask>
       );
     case "team":
       return (
-        <Ask title="Who works with you?">
+        <Ask title={t("Who works with you?")}>
           <Choices options={TEAMS} selected={profile.team ? [profile.team] : []} onPick={(v) => update({ team: v })} />
         </Ask>
       );
     case "time":
       return (
-        <Ask title="What takes most of your time?" hint="Choose up to three. These floors open first.">
+        <Ask title={t("What takes most of your time?")} hint="Choose up to three. These floors open first.">
           <Choices
             options={TIME_EATERS}
             selected={profile.timeEaters}
@@ -272,7 +273,7 @@ function StepView({ step, profile, floors, update, setFloors, onEnter }: StepPro
       );
     case "locale":
       return (
-        <Ask title="Which language and currency?">
+        <Ask title={t("Which language and currency?")}>
           <div className="onb-row">
             <Choices
               options={[
@@ -290,7 +291,7 @@ function StepView({ step, profile, floors, update, setFloors, onEnter }: StepPro
               </button>
             ))}
           </div>
-          {profile.language === "fr" && <p className="muted small">The interface is in English in this early build. Your documents and agents will use French.</p>}
+          <p className="muted small">{t("Agents write in this language. The interface language can be changed at any time in Settings.")}</p>
         </Ask>
       );
     case "adaptive": {
@@ -298,13 +299,13 @@ function StepView({ step, profile, floors, update, setFloors, onEnter }: StepPro
       const value = profile.details[q.id];
       const setValue = (v: string) => update({ details: { ...profile.details, [q.id]: v } });
       return (
-        <Ask title={q.question} hint={<WhyIAsk text={q.why} />}>
-          <Choices options={q.choices.map((c) => ({ value: c, label: c }))} selected={value ? [value] : []} onPick={setValue} />
+        <Ask title={t(q.question)} hint={<WhyIAsk text={t(q.why)} />}>
+          <Choices options={q.choices.map((c) => ({ value: c, label: t(c) }))} selected={value ? [value] : []} onPick={setValue} />
           {otherOpen ? (
-            <input autoFocus className="onb-input" placeholder="Your answer" onBlur={(e) => e.target.value && setValue(e.target.value)} onKeyDown={(e) => e.key === "Enter" && onEnter()} />
+            <input autoFocus className="onb-input" placeholder={t("Your answer")} onBlur={(e) => e.target.value && setValue(e.target.value)} onKeyDown={(e) => e.key === "Enter" && onEnter()} />
           ) : (
             <button className="chip" onClick={() => setOtherOpen(true)}>
-              Other…
+              {t("Other…")}
             </button>
           )}
         </Ask>
@@ -322,31 +323,31 @@ function Agreement({ profile, floors, setFloors }: { profile: Profile; floors: D
 
   return (
     <div className="agreement">
-      <h1 className="title onb-q">Here is what I understood.</h1>
+      <h1 className="title onb-q">{t("Here is what I understood.")}</h1>
       <p className="muted">
-        {companyName(profile)} {PACKS[profile.pack].describe}. I'll open {work.length + 2} floors.
+        {t("{name} {describe}. I'll open {n} floors.", { name: companyName(profile), describe: t(PACKS[profile.pack].describe), n: work.length + 2 })}
       </p>
 
-      <h2 className="agreement-h">Floors to open</h2>
+      <h2 className="agreement-h">{t("Floors to open")}</h2>
       <div className="chips">
-        <span className="chip on fixed">Board (you)</span>
-        <span className="chip on fixed">CEO office</span>
+        <span className="chip on fixed">{t("Board (you)")}</span>
+        <span className="chip on fixed">{t("CEO office")}</span>
         {optional.map((id) => (
           <button key={id} className={`chip ${floors.includes(id) ? "on" : ""}`} aria-pressed={floors.includes(id)} onClick={() => toggle(id)}>
-            {DEPARTMENTS[id].name}
+            {t(DEPARTMENTS[id].name)}
           </button>
         ))}
       </div>
 
-      <h2 className="agreement-h">What I'll do this week</h2>
+      <h2 className="agreement-h">{t("What I'll do this week")}</h2>
       <ul>
-        <li>Prepare a first-week plan and {Math.min(3, work.length)} pieces of real work for you to check.</li>
-        <li>Put every draft on your Approvals desk.</li>
-        <li>Save everything as normal files in your Documents folder, under {PRODUCT_NAME}.</li>
+        <li>{t("Prepare a first-week plan and {n} pieces of real work for you to check.", { n: Math.min(3, work.length) })}</li>
+        <li>{t("Put every draft on your Approvals desk.")}</li>
+        <li>{t("Save everything as normal files in your Documents folder, under {name}.", { name: PRODUCT_NAME })}</li>
       </ul>
 
-      <h2 className="agreement-h">What I'll never do without you</h2>
-      <p className="muted">Send, publish, spend, sign, delete for good, create accounts or share personal data.</p>
+      <h2 className="agreement-h">{t("What I'll never do without you")}</h2>
+      <p className="muted">{t("Send, publish, spend, sign, delete for good, create accounts or share personal data.")}</p>
     </div>
   );
 }
@@ -367,7 +368,7 @@ function WhyIAsk({ text }: { text: string }) {
     <span>{text}</span>
   ) : (
     <button className="link" onClick={() => setOpen(true)}>
-      Why I ask
+      {t("Why I ask")}
     </button>
   );
 }
@@ -382,7 +383,7 @@ function Choices<T extends string>({ options, selected, onPick }: { options: { v
             <span className="tick" aria-hidden>
               {on ? "✓" : ""}
             </span>
-            {o.label}
+            {t(o.label)}
           </button>
         );
       })}
@@ -392,25 +393,25 @@ function Choices<T extends string>({ options, selected, onPick }: { options: { v
 
 /** N3: the live card, editable at any moment. */
 function Understood({ profile, floors, onEdit }: { profile: Profile; floors: DepartmentId[]; onEdit(kind: Step["kind"]): void }) {
-  const label = <T extends string>(list: { value: T; label: string }[], v: T | null) => list.find((c) => c.value === v)?.label;
+  const label = <T extends string>(list: { value: T; label: string }[], v: T | null) => { const l = list.find((c) => c.value === v)?.label; return l ? t(l) : undefined; };
   const facts: [Step["kind"], string | undefined][] = [
     ["sentence", profile.sentence.trim() || undefined],
-    ["stage", label(STAGES, profile.stage) && `Stage: ${label(STAGES, profile.stage)?.toLowerCase()}`],
+    ["stage", label(STAGES, profile.stage) && t("Stage: {stage}", { stage: label(STAGES, profile.stage)?.toLowerCase() ?? "" })],
     ["team", label(TEAMS, profile.team)],
-    ["time", profile.timeEaters.length ? `Time goes to ${profile.timeEaters.map((t) => label(TIME_EATERS, t)?.toLowerCase()).join(", ")}` : undefined],
+    ["time", profile.timeEaters.length ? t("Time goes to {list}", { list: profile.timeEaters.map((x) => label(TIME_EATERS, x)?.toLowerCase()).join(", ") }) : undefined],
     ["locale", `${profile.language === "fr" ? "French" : "English"}, ${profile.currency}`],
   ];
 
   return (
-    <aside className="understood" aria-label="What I understood">
+    <aside className="understood" aria-label={t("What I understood")}>
       <div className="understood-head">
         <Mark size={28} />
-        <span>What I understood</span>
+        <span>{t("What I understood")}</span>
       </div>
       <button className="understood-name title" onClick={() => onEdit("name")}>
-        {profile.name || <span className="muted">Name not chosen yet</span>}
+        {profile.name || <span className="muted">{t("Name not chosen yet")}</span>}
       </button>
-      <p className="understood-pack">{profile.sentence ? PACKS[profile.pack].label : "Tell me about the business"}</p>
+      <p className="understood-pack">{profile.sentence ? t(PACKS[profile.pack].label) : t("Tell me about the business")}</p>
       <ul>
         {facts.map(([kind, text]) =>
           text ? (
@@ -427,16 +428,16 @@ function Understood({ profile, floors, onEdit }: { profile: Profile; floors: Dep
       </ul>
       {profile.sentence && (
         <>
-          <p className="understood-sub">I suggest these floors:</p>
+          <p className="understood-sub">{t("I suggest these floors:")}</p>
           <p>
             {sortFloors(floors.map((id) => ({ id })))
               .filter((f) => f.id !== "board")
-              .map((f) => DEPARTMENTS[f.id].short)
+              .map((f) => t(DEPARTMENTS[f.id].short))
               .join(" · ")}
           </p>
         </>
       )}
-      <p className="understood-foot muted">Something wrong? Click it to change it.</p>
+      <p className="understood-foot muted">{t("Something wrong? Click it to change it.")}</p>
     </aside>
   );
 }

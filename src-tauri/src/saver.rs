@@ -13,8 +13,8 @@
 use crate::ai::{ChatMessage, ChatReply};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use std::fs::{self, OpenOptions};
-use std::io::{BufRead, BufReader, Write};
+use crate::crypt::{self, Lock};
+use std::fs;
 use std::path::Path;
 
 const CACHE_DIR: &str = "cache";
@@ -112,17 +112,17 @@ struct Cached {
     reply: ChatReply,
 }
 
-pub fn cache_get(data_dir: &Path, key: &str, now: u64) -> Option<ChatReply> {
-    let text = fs::read_to_string(data_dir.join(CACHE_DIR).join(format!("{key}.json"))).ok()?;
+pub fn cache_get(data_dir: &Path, key: &str, now: u64, lock: Option<&Lock>) -> Option<ChatReply> {
+    let text = crypt::read_text(&data_dir.join(CACHE_DIR).join(format!("{key}.json")), lock).ok()?;
     let c: Cached = serde_json::from_str(&text).ok()?;
     (now.saturating_sub(c.at) < CACHE_TTL_MS).then_some(c.reply)
 }
 
-pub fn cache_put(data_dir: &Path, key: &str, reply: &ChatReply, now: u64) -> Result<(), String> {
+pub fn cache_put(data_dir: &Path, key: &str, reply: &ChatReply, now: u64, lock: Option<&Lock>) -> Result<(), String> {
     let dir = data_dir.join(CACHE_DIR);
     fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let text = serde_json::to_string(&Cached { at: now, reply: reply.clone() }).map_err(|e| e.to_string())?;
-    fs::write(dir.join(format!("{key}.json")), text).map_err(|e| e.to_string())
+    crypt::write_text(&dir.join(format!("{key}.json")), &text, lock)
 }
 
 /// Empties the cache, for example after the user asks for fresh answers.
@@ -152,21 +152,14 @@ pub struct UsageLine {
     pub cached: bool,
 }
 
-pub fn record(data_dir: &Path, line: &UsageLine) -> Result<(), String> {
-    let mut f = OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(data_dir.join(USAGE_FILE))
-        .map_err(|e| e.to_string())?;
-    writeln!(f, "{}", serde_json::to_string(line).map_err(|e| e.to_string())?).map_err(|e| e.to_string())
+pub fn record(data_dir: &Path, line: &UsageLine, lock: Option<&Lock>) -> Result<(), String> {
+    crypt::append_line(&data_dir.join(USAGE_FILE), &serde_json::to_string(line).map_err(|e| e.to_string())?, lock)
 }
 
-pub fn read_usage(data_dir: &Path, since: u64) -> Vec<UsageLine> {
-    let Ok(f) = fs::File::open(data_dir.join(USAGE_FILE)) else { return vec![] };
-    BufReader::new(f)
-        .lines()
-        .map_while(Result::ok)
-        .filter_map(|l| serde_json::from_str::<UsageLine>(&l).ok())
+pub fn read_usage(data_dir: &Path, since: u64, lock: Option<&Lock>) -> Vec<UsageLine> {
+    crypt::read_lines(&data_dir.join(USAGE_FILE), lock)
+        .iter()
+        .filter_map(|l| serde_json::from_str::<UsageLine>(l).ok())
         .filter(|u| u.at >= since)
         .collect()
 }
@@ -264,9 +257,9 @@ mod tests {
     fn cache_round_trip_and_expiry() {
         let dir = std::env::temp_dir().join(format!("nexart-cache-{}", crate::workspace::now_ms()));
         let reply = ChatReply { text: "ok".into(), provider: "p".into(), model: "m".into(), input_tokens: Some(1), output_tokens: Some(1), cached: false };
-        cache_put(&dir, "k", &reply, 1000).unwrap();
-        assert!(cache_get(&dir, "k", 2000).is_some());
-        assert!(cache_get(&dir, "k", 1000 + CACHE_TTL_MS + 1).is_none());
+        cache_put(&dir, "k", &reply, 1000, None).unwrap();
+        assert!(cache_get(&dir, "k", 2000, None).is_some());
+        assert!(cache_get(&dir, "k", 1000 + CACHE_TTL_MS + 1, None).is_none());
         assert_eq!(cache_clear(&dir).unwrap(), 1);
         let _ = fs::remove_dir_all(dir);
     }

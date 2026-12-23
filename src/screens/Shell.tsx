@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { backend } from "../backend";
 import { DEPARTMENTS } from "../domain/departments";
 import type { DepartmentId } from "../domain/types";
-import { floors, useStore, waiting, type Screen } from "../store";
+import { floors, useStore, waiting } from "../store";
 import { Wordmark, setTheme, useTheme } from "../ui/brand";
 import { providerInfo } from "../domain/providers";
 import { ApprovalsScreen } from "./Approvals";
@@ -11,20 +11,15 @@ import { SettingsScreen } from "./Settings";
 import { SkillsScreen } from "./Skills";
 import { UsageScreen } from "./Usage";
 import { ErrorBoundary } from "../ui/ErrorBoundary";
+import { SocialScreen } from "./Social";
+import { ClientsScreen } from "./Clients";
+import { NAV } from "./nav";
+import { t, tn } from "../i18n";
 import { FilesScreen } from "./Files";
 import { TodayScreen } from "./Today";
 import { TowerScreen } from "./TowerScreen";
 import "./shell.css";
 
-const NAV: { id: Screen; label: string; key: string }[] = [
-  { id: "tower", label: "Tower", key: "1" },
-  { id: "today", label: "Today", key: "2" },
-  { id: "approvals", label: "Approvals", key: "3" },
-  { id: "skills", label: "Skills", key: "4" },
-  { id: "usage", label: "Usage", key: "5" },
-  { id: "files", label: "Files", key: "6" },
-  { id: "settings", label: "Settings", key: "7" },
-];
 
 export function Shell() {
   const { snapshot, screen, go, error, clearError, ask, ai, stopAi } = useStore();
@@ -56,30 +51,30 @@ export function Shell() {
   }, [go, stopAi]);
 
   if (!snapshot) return null;
-  const company = snapshot.state.profile.name || "My Company";
+  const company = snapshot.state.profile.name || t("My Company");
 
   return (
     <div className="shell">
       <TopBar company={company} onAsk={() => setPalette(true)} />
-      <nav className="sidebar" aria-label="Main">
+      <nav className="sidebar" aria-label={t("Main")}>
         {NAV.map((n) => (
           <button key={n.id} className={`nav ${screen === n.id ? "on" : ""}`} aria-current={screen === n.id ? "page" : undefined} onClick={() => go(n.id)} title={`Alt+${n.key}`}>
-            <span>{n.label}</span>
-            {n.id === "approvals" && pending > 0 && <span className="badge" aria-label={`${pending} waiting`}>{pending}</span>}
+            <span>{t(n.label)}</span>
+            {n.id === "approvals" && pending > 0 && <span className="badge" aria-label={t("{n} waiting", { n: pending })}>{pending}</span>}
           </button>
         ))}
         <div className="sidebar-foot">
           {ai?.provider && ai.model && ai.keys[ai.provider] ? (
             <p className="small">
-              <span className="ok">●</span> AI: {providerInfo(ai.provider).name}
+              <span className="ok">●</span> {t("AI: {name}", { name: providerInfo(ai.provider).name })}
               <br />
               <code className="muted">{ai.model}</code>
             </p>
           ) : (
             <p className="muted small">
-              No AI connected. Agents use templates.{" "}
+              {t("No AI connected. Agents use templates.")}{" "}
               <button className="link" onClick={() => go("settings")}>
-                Connect one
+                {t("Connect one")}
               </button>
             </p>
           )}
@@ -91,6 +86,8 @@ export function Shell() {
           {screen === "tower" && <TowerScreen />}
           {screen === "today" && <TodayScreen />}
           {screen === "approvals" && <ApprovalsScreen />}
+          {screen === "social" && <SocialScreen />}
+          {screen === "clients" && <ClientsScreen />}
           {screen === "skills" && <SkillsScreen />}
           {screen === "usage" && <UsageScreen />}
           {screen === "files" && <FilesScreen />}
@@ -104,7 +101,7 @@ export function Shell() {
         <div className="toast" role="alert">
           <span>{error}</span>
           <button className="btn btn-ghost btn-small" onClick={clearError}>
-            Dismiss
+            {t("Dismiss")}
           </button>
         </div>
       )}
@@ -116,7 +113,7 @@ export function Shell() {
 
 function TopBar({ company, onAsk }: { company: string; onAsk(): void }) {
   const theme = useTheme();
-  const { simpleView, setSimpleView, closeCompany, ai, working, stopAi, resumeAi } = useStore();
+  const { simpleView, setSimpleView, closeCompany, ai, working, stopAi, resumeAi, lang, setLang } = useStore();
   const [menu, setMenu] = useState(false);
 
   return (
@@ -133,7 +130,7 @@ function TopBar({ company, onAsk }: { company: string; onAsk(): void }) {
           <div className="menu card" role="menu" onMouseLeave={() => setMenu(false)}>
             {backend.kind === "desktop" && (
               <button role="menuitem" onClick={() => backend.reveal().catch(() => {})}>
-                Open the company folder
+                {t("Open the company folder")}
               </button>
             )}
             <button
@@ -143,34 +140,42 @@ function TopBar({ company, onAsk }: { company: string; onAsk(): void }) {
                 void closeCompany();
               }}
             >
-              Start another company…
-              <span className="muted small">This company's files stay where they are.</span>
+              {t("Start another company…")}
+              <span className="muted small">{t("This company's files stay where they are.")}</span>
             </button>
           </div>
         )}
       </div>
       <button className="ask-bar" onClick={onAsk}>
-        <span className="muted">Ask your company, or jump anywhere…</span>
+        <span className="muted">{t("Ask your company, or jump anywhere…")}</span>
         <kbd>Ctrl K</kbd>
       </button>
       <div className="topbar-tools">
         {ai?.stopped ? (
-          <button className="btn btn-small btn-primary" onClick={() => void resumeAi()} title="AI work is stopped">
-            Resume AI
+          <button className="btn btn-small btn-primary" onClick={() => void resumeAi()} title={t("AI work is stopped")}>
+            {t("Resume AI")}
           </button>
         ) : (
           <button
             className={`btn btn-small ${working ? "btn-danger" : "btn-ghost"}`}
             onClick={() => void stopAi()}
-            title="Emergency stop: cancel all AI work now (Ctrl+Shift+S)"
+            title={t("Emergency stop: cancel all AI work now (Ctrl+Shift+S)")}
           >
-            ■ Stop AI
+            ■ {t("Stop AI")}
           </button>
         )}
-        <button className="btn btn-ghost btn-small" aria-pressed={simpleView} onClick={() => setSimpleView(!simpleView)} title="A complete 2D view with the same functions">
-          {simpleView ? "3D view" : "Simple view"}
+        <button className="btn btn-ghost btn-small" aria-pressed={simpleView} onClick={() => setSimpleView(!simpleView)} title={t("A complete 2D view with the same functions")}>
+          {simpleView ? t("3D view") : t("Simple view")}
         </button>
-        <button className="btn btn-ghost btn-small" onClick={() => setTheme(theme === "dark" ? "light" : "dark")} aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} theme`}>
+        <button
+          className="btn btn-ghost btn-small"
+          onClick={() => setLang(lang === "fr" ? "en" : "fr")}
+          aria-label={lang === "fr" ? "Switch to English" : "Passer en français"}
+          title={lang === "fr" ? "English" : "Français"}
+        >
+          {lang === "fr" ? "EN" : "FR"}
+        </button>
+        <button className="btn btn-ghost btn-small" onClick={() => setTheme(theme === "dark" ? "light" : "dark")} aria-label={theme === "dark" ? t("Switch to the light theme") : t("Switch to the dark theme")}>
           ◐
         </button>
       </div>
@@ -188,16 +193,16 @@ function StatusBar() {
         <>
           <span className="dot needs" aria-hidden />
           <span>
-            {pending.length} {pending.length === 1 ? "thing needs" : "things need"} you · {DEPARTMENTS[pending[0].departmentId].name}: {pending[0].title}
+            {tn(pending.length, "{n} thing needs you", "{n} things need you")} · {t("{floor}: {title}", { floor: t(DEPARTMENTS[pending[0].departmentId].name), title: pending[0].title })}
           </span>
           <button className="btn btn-small" onClick={() => go("approvals")}>
-            Open
+            {t("Open")}
           </button>
         </>
       ) : (
         <>
           <span className="dot" aria-hidden />
-          <span className="muted">{last ? last.summary : "All quiet."}</span>
+          <span className="muted">{last ? last.summary : t("All quiet.")}</span>
         </>
       )}
     </footer>
@@ -219,13 +224,13 @@ function CommandPalette({ onClose }: { onClose(): void }) {
 
   const commands: Command[] = useMemo(() => {
     const list: Command[] = [
-      ...NAV.map((n) => ({ label: n.label, hint: "Go to", run: () => go(n.id) })),
-      ...floors(snapshot).map((f) => ({ label: f.name, hint: "Step into floor", run: () => selectFloor(f.id as DepartmentId, true) })),
-      ...waiting(snapshot).map((a) => ({ label: a.title, hint: "Check", run: () => go("approvals") })),
-      { label: simpleView ? "3D view" : "Simple view", hint: "Switch", run: () => setSimpleView(!simpleView) },
+      ...NAV.map((n) => ({ label: t(n.label), hint: t("Go to"), run: () => go(n.id) })),
+      ...floors(snapshot).map((f) => ({ label: t(f.name), hint: t("Step into floor"), run: () => selectFloor(f.id as DepartmentId, true) })),
+      ...waiting(snapshot).map((a) => ({ label: a.title, hint: t("Check"), run: () => go("approvals") })),
+      { label: simpleView ? t("3D view") : t("Simple view"), hint: t("Switch"), run: () => setSimpleView(!simpleView) },
     ];
     const needle = q.trim().toLowerCase();
-    const ask: Command = { label: needle ? `Ask your company: "${q.trim()}"` : "Ask your company…", hint: "AI", run: () => openAsk({ text: q.trim(), departmentId: null }) };
+    const ask: Command = { label: needle ? t("Ask your company: “{q}”", { q: q.trim() }) : t("Ask your company…"), hint: t("AI"), run: () => openAsk({ text: q.trim(), departmentId: null }) };
     if (!needle) return [ask, ...list];
     // Anything typed can become a request; matching shortcuts come first.
     return [...list.filter((c) => c.label.toLowerCase().includes(needle)), ask];
@@ -242,11 +247,11 @@ function CommandPalette({ onClose }: { onClose(): void }) {
 
   return (
     <div className="palette-backdrop" onMouseDown={onClose}>
-      <div className="palette card" role="dialog" aria-label="Ask or jump" onMouseDown={(e) => e.stopPropagation()}>
+      <div className="palette card" role="dialog" aria-label={t("Ask or jump")} onMouseDown={(e) => e.stopPropagation()}>
         <input
           ref={input}
           className="palette-input"
-          placeholder="Type a floor, a screen or a task…"
+          placeholder={t("Type a floor, a screen or a task…")}
           value={q}
           onChange={(e) => setQ(e.target.value)}
           onKeyDown={(e) => {
