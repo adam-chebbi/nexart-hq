@@ -63,11 +63,14 @@ export interface TowerProps {
   activities?: Record<string, Activity>;
   onSelect(id: DepartmentId): void;
   onStepIn(id: DepartmentId): void;
+  /** A click on the sky or the ground: back to the whole tower. */
+  onClear?(): void;
 }
 
 export function TowerScene(props: TowerProps) {
   const hour = new Date().getHours() + new Date().getMinutes() / 60;
   const sky = useMemo(() => skyFor(hour, props.light), [hour, props.light]);
+  const down = useRef({ x: 0, y: 0 });
 
   return (
     <Canvas
@@ -77,6 +80,13 @@ export function TowerScene(props: TowerProps) {
       camera={{ position: [0, 4, 15], fov: 35 }}
       gl={{ antialias: true, powerPreference: "low-power" }}
       aria-hidden
+      onPointerDown={(e) => (down.current = { x: e.clientX, y: e.clientY })}
+      onPointerMissed={(e) => {
+        // A drag that ends in the sky is a turn, not a click.
+        if (e.type !== "click" || props.inside || !props.selected) return;
+        if (Math.hypot(e.clientX - down.current.x, e.clientY - down.current.y) > 6) return;
+        props.onClear?.();
+      }}
     >
       <color attach="background" args={[sky]} />
       <fog attach="fog" args={[sky, 26, 60]} />
@@ -115,6 +125,11 @@ function Building({ floors, states, selected, inside, rising, risen = null, redu
   const spin = useRef({ target: -0.35, current: -0.35, dragging: false, lastX: 0, moved: 0 });
   const born = useRef(performance.now());
   const lookAt = useRef(new THREE.Vector3());
+  // The camera flies between views on a timed, eased path, not a chase.
+  const flight = useRef<{ from: THREE.Vector3; fromLook: THREE.Vector3; start: number; ms: number; arc: number } | null>(null);
+  const view = useRef("");
+  const goalPos = useRef(new THREE.Vector3());
+  const goalLook = useRef(new THREE.Vector3());
   const [hover, setHover] = useState<DepartmentId | null>(null);
 
   // Floors listed top to bottom; the lowest floor sits on the ground.
@@ -198,10 +213,36 @@ function Building({ floors, states, selected, inside, rising, risen = null, redu
     const dist = selectedLevel >= 0 ? (inside ? 13 : 11) : 9 + count * 1.6;
     // Inside a floor, look past the building's right so it stays clear of the office panel.
     const shiftX = inside ? 2.3 : 0;
-    const target = new THREE.Vector3(shiftX, focusY + 1.2, dist);
-    camera.position.lerp(target, k);
-    if (camera.position.distanceTo(target) > 0.01) moving = true;
-    lookAt.current.lerp(new THREE.Vector3(shiftX, focusY, 0), k);
+    goalPos.current.set(shiftX, focusY + 1.2, dist);
+    goalLook.current.set(shiftX, focusY, 0);
+    const key = `${selectedLevel}|${inside}|${count}`;
+    if (key !== view.current) {
+      view.current = key;
+      // Longer rides take a little longer and pull back on the way, so the
+      // owner sees where they are going (floor to floor, or out to the whole tower).
+      const travel = Math.abs(goalLook.current.y - lookAt.current.y);
+      flight.current = {
+        from: camera.position.clone(),
+        fromLook: lookAt.current.clone(),
+        start: performance.now(),
+        ms: 750 + Math.min(650, travel * 110),
+        arc: Math.min(3.5, travel * 0.45),
+      };
+    }
+    const f = flight.current;
+    if (reducedMotion || !f) {
+      camera.position.copy(goalPos.current);
+      lookAt.current.copy(goalLook.current);
+      flight.current = null;
+    } else {
+      const p = Math.min(1, (performance.now() - f.start) / f.ms);
+      const e = p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2;
+      camera.position.lerpVectors(f.from, goalPos.current, e);
+      camera.position.z += Math.sin(Math.PI * p) * f.arc;
+      lookAt.current.lerpVectors(f.fromLook, goalLook.current, e);
+      if (p >= 1) flight.current = null;
+      moving = true;
+    }
     camera.lookAt(lookAt.current);
 
     // The building rises floor by floor after onboarding (PRD 7.1 step 5).
@@ -255,11 +296,20 @@ interface FloorProps {
 
 function Floor({ dept, level, state, selected, hovered, riseDelay, activity, animate, born, onHover, onClick }: FloorProps) {
   const ref = useRef<THREE.Group>(null);
+  const { invalidate } = useThree();
   const y = level * FLOOR_H;
   const isBoard = dept.id === "board";
 
-  useFrame(() => {
+  useFrame((_, delta) => {
     if (!ref.current) return;
+    // The chosen floor slides out toward the owner like a drawer, and back in when left.
+    const out = selected ? 0.55 : hovered ? 0.12 : 0;
+    const z = ref.current.position.z;
+    if (!animate) ref.current.position.z = out;
+    else if (Math.abs(out - z) > 0.002) {
+      ref.current.position.z = z + (out - z) * Math.min(1, delta * 7);
+      invalidate();
+    } else ref.current.position.z = out;
     if (riseDelay < 0) {
       ref.current.scale.y = 1;
       return;

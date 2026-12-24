@@ -24,6 +24,24 @@
   margin: 0;
   pointer-events: none;
 }
+.tower-whole {
+  position: absolute;
+  top: var(--space-3);
+  inset-inline-start: var(--space-4);
+  box-shadow: var(--shadow-md);
+  animation: tower-whole-in var(--duration-base, 200ms) ease-out;
+}
+@keyframes tower-whole-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tower-whole {
+    animation: none;
+  }
+}
 .moving-in {
   position: absolute;
   top: var(--space-5);

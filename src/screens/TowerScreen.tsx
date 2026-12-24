@@ -71,11 +71,14 @@ export function TowerScreen() {
   // T1: Esc steps out.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && inside) stepOut();
+      if (e.key !== "Escape") return;
+      // Esc steps out of the office, then out to the whole tower.
+      if (inside) stepOut();
+      else if (floor && !(e.target instanceof HTMLElement && e.target.closest("input, textarea, select, [role=dialog]"))) selectFloor(null);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [inside, stepOut]);
+  }, [inside, floor, stepOut, selectFloor]);
 
   const current = list.find((f) => f.id === floor) ?? null;
 
@@ -106,9 +109,15 @@ export function TowerScreen() {
               activities={activities}
               onSelect={(id) => selectFloor(id)}
               onStepIn={(id) => selectFloor(id, true)}
+              onClear={() => selectFloor(null)}
             />
+            {floor && !inside && (
+              <button className="btn btn-small tower-whole" onClick={() => selectFloor(null)}>
+                <Icon name="tower" /> {t("Whole tower")}
+              </button>
+            )}
             <p className="tower-hint muted small" aria-hidden>
-              {t("Drag to turn · scroll to ride · click to step in")}
+              {floor ? t("Click again to step in · Esc for the whole tower") : t("Drag to turn · scroll to ride · click a floor to zoom")}
             </p>
           </Suspense>
         )}

@@ -1306,4 +1306,7 @@ export const fr: Record<string, string> = {
   "Stuck: {reason}": "Bloqué : {reason}",
   "Working on: {task}": "En train de travailler sur : {task}",
   "your request": "votre demande",
+  "Whole tower": "Toute la tour",
+  "Click again to step in · Esc for the whole tower": "Cliquez encore pour entrer · Échap pour toute la tour",
+  "Drag to turn · scroll to ride · click a floor to zoom": "Glissez pour tourner · défilez pour monter · cliquez un étage pour zoomer",
 };
