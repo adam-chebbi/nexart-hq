@@ -1,0 +1,98 @@
+/* Work (tasks: list, board, calendar) and People (PRD 9.2). */
+.task-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+}
+.task {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: "title actions" "meta actions";
+  gap: var(--space-1) var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  cursor: grab;
+}
+.task.done {
+  opacity: 0.7;
+}
+.task-title {
+  grid-area: title;
+  text-align: start;
+  color: var(--color-text);
+  font-weight: var(--weight-medium);
+}
+.task-meta {
+  grid-area: meta;
+}
+.task-actions {
+  grid-area: actions;
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+.task-board {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-3);
+  margin-top: var(--space-3);
+}
+.task-col {
+  background: var(--color-surface-sunken);
+  border-radius: var(--radius-md);
+  padding: var(--space-3);
+  min-height: 200px;
+}
+.task-col .task {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: "title" "meta" "actions";
+}
+.task-week {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+.task-day {
+  background: var(--color-surface-sunken);
+  border-radius: var(--radius-md);
+  padding: var(--space-2);
+  min-height: 160px;
+}
+.task-day.today {
+  outline: var(--border-width) solid var(--color-border-strong);
+}
+.task-day h3 {
+  margin: 0;
+  color: var(--color-text-secondary);
+}
+.task-day .task {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: "title" "meta" "actions";
+}
+@media (max-width: 1100px) {
+  .task-week {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .task-day {
+    min-height: 110px;
+  }
+}
+.people-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+}
+.person {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+}
+.person > div {
+  flex: 1;
+  min-width: 0;
+}
+.person p {
+  margin: var(--space-1) 0 0;
+}

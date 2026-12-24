@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { backend, type SaverLevel } from "../backend";
-import { DEPARTMENTS } from "../domain/departments";
+import { spec } from "../domain/departments";
 import type { DepartmentId, UsageSummary } from "../domain/types";
 import { useStore } from "../store";
 import { t, locale } from "../i18n";
@@ -29,7 +29,7 @@ export function UsageScreen() {
   const saved = data ? Math.max(0, data.baseline - data.used) : 0;
   const pct = data && data.baseline > 0 ? Math.round((saved / data.baseline) * 100) : 0;
   const share = data?.budget ? Math.min(100, Math.round((data.used / data.budget) * 100)) : 0;
-  const floorName = (k: string) => (k in DEPARTMENTS ? DEPARTMENTS[k as DepartmentId].name : "General");
+  const floorName = (k: string) => (k && k !== "general" ? spec(k as DepartmentId).name : "General");
 
   const saveBudget = () => {
     const n = Number(budget.replace(/[\s,]/g, ""));

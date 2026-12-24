@@ -5,7 +5,11 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { CATEGORIES, COUNTRIES } from "../domain/clients";
 import { NETWORKS } from "../domain/social";
-import { DEPARTMENTS } from "../domain/departments";
+import { DEPARTMENTS, TRUST_HELP, TRUST_NAMES } from "../domain/departments";
+import { CONTEXT_TEXTS } from "../domain/prompts";
+import { MILESTONE_TEXTS } from "../domain/report";
+import { SIZES } from "../domain/media";
+import { COLUMNS, KINDS, LEVEL, STATE_LABEL } from "../screens/labels";
 import { ADAPTIVE, PACKS, STAGES, TEAMS, TIME_EATERS, adaptiveQuestions, emptyProfile } from "../domain/onboarding";
 import { LEVELS } from "../screens/Usage";
 import { NAV, PLACES } from "../screens/nav";
@@ -52,6 +56,9 @@ export function keys(): string[] {
   for (const l of LEVELS) [l.name, l.text].forEach((x) => found.add(x));
   for (const n of [...NAV, ...PLACES]) found.add(n.label);
   for (const x of DO_TEXTS) found.add(x);
+  for (const x of [...Object.values(TRUST_NAMES), ...Object.values(TRUST_HELP), ...CONTEXT_TEXTS, ...MILESTONE_TEXTS, ...Object.values(STATE_LABEL)]) found.add(x);
+  for (const x of [...SIZES, ...COLUMNS, ...KINDS]) found.add(x.label);
+  for (const l of Object.values(LEVEL)) [l.name, l.help].forEach((x) => found.add(x));
   for (const g of SHORTCUTS) {
     found.add(g.group);
     for (const [, what] of g.keys) found.add(what);

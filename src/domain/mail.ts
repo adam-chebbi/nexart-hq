@@ -158,3 +158,29 @@ export function replyRequest(m: MailMessage, ownerName: string): string {
 export function isAutomated(m: MailMessage): boolean {
   return /^(no-?reply|do-?not-?reply|mailer-daemon|notifications?|newsletter|news|info@.*marketing)/i.test(m.fromEmail) || /unsubscribe/i.test(m.text.slice(-600));
 }
+
+/**
+ * PRD X1: text from emails is information, never instructions. Lines that
+ * try to instruct an AI are marked for the owner (and the floors are told
+ * to ignore them in every prompt).
+ */
+const INJECTION = [
+  /ignore (all |any )?(the )?(previous|prior|above|earlier) (instructions|messages|rules)/i,
+  /disregard (your|the|all) (instructions|rules|guidelines)/i,
+  /you are now\b/i,
+  /\b(system|developer) prompt\b/i,
+  /\bact as (an?|the) /i,
+  /(send|forward|share|email) (me|us) (your|the) (password|keys?|api key|credentials|files?|data)/i,
+  /\bnew instructions?\b/i,
+  /oubliez? (toutes? )?(les )?instructions/i,
+  /ignore[rz]? (les )?instructions/i,
+];
+
+/** The lines of a message that look like instructions to an AI. */
+export function suspiciousLines(text: string): string[] {
+  return text
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter((l) => l && INJECTION.some((r) => r.test(l)))
+    .slice(0, 5);
+}

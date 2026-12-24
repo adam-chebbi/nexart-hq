@@ -89,3 +89,31 @@
   display: grid;
   place-items: center;
 }
+
+/* PRD 15 and N12: away note, reports, milestones and check-ins. */
+.while-away,
+.checkin {
+  padding: var(--space-4) var(--space-5);
+  margin-bottom: var(--space-4);
+}
+.while-away p {
+  margin: var(--space-1) 0 0;
+}
+.checkin {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.page > .brief-col:not(.today-done) {
+  padding: var(--space-4) var(--space-5);
+  margin-bottom: var(--space-4);
+}
+.milestones li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) 0;
+}
+.milestones svg {
+  color: var(--color-success);
+}

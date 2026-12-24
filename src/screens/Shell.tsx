@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { backend } from "../backend";
-import { DEPARTMENTS } from "../domain/departments";
+import { spec } from "../domain/departments";
 import type { DepartmentId } from "../domain/types";
 import { floors, useStore, waiting, type Screen } from "../store";
 import { Wordmark, setTheme, useTheme } from "../ui/brand";
@@ -25,6 +25,8 @@ import { t, tn } from "../i18n";
 import { FilesScreen } from "./Files";
 import { TodayScreen } from "./Today";
 import { TowerScreen } from "./TowerScreen";
+import { WorkScreen } from "./Work";
+import { PeopleScreen } from "./People";
 import { SHORTCUTS } from "./shortcuts";
 
 
@@ -197,6 +199,8 @@ export function Shell() {
           {screen === "files" && <FilesScreen />}
           {screen === "settings" && <SettingsScreen />}
           {screen === "connections" && <ConnectionsScreen />}
+          {screen === "tasks" && <WorkScreen />}
+          {screen === "people" && <PeopleScreen />}
         </ErrorBoundary>
       </main>
 
@@ -310,7 +314,7 @@ function StatusBar() {
         <>
           <span className="dot needs" aria-hidden />
           <span>
-            {tn(pending.length, "{n} thing needs you", "{n} things need you")} · {t("{floor}: {title}", { floor: t(DEPARTMENTS[pending[0].departmentId].name), title: pending[0].title })}
+            {tn(pending.length, "{n} thing needs you", "{n} things need you")} · {t("{floor}: {title}", { floor: t(spec(pending[0].departmentId).name), title: pending[0].title })}
           </span>
           <button className="btn btn-small" onClick={() => go("approvals")}>
             {t("Open")}

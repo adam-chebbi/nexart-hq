@@ -247,6 +247,35 @@ pub fn send(account: &Account, password: &str, out: &Outgoing) -> Result<(), Str
     Ok(())
 }
 
+/// PRD X6: the outgoing limits, warm-up and opt-out line (Nexreach rules).
+/// While the mailbox is new to sending (first 14 days) at most 20 a day,
+/// then at most 50. A first message to someone new must carry an opt-out line.
+pub const WARMUP_DAYS: u64 = 14;
+pub const WARMUP_PER_DAY: usize = 20;
+pub const PER_DAY: usize = 50;
+
+pub fn check_limits(sent_today: usize, first_sent_at: Option<u64>, now: u64, out: &Outgoing, opted_out: &[String]) -> Result<(), String> {
+    let to = out.to.trim().to_lowercase();
+    if opted_out.iter().any(|o| o.trim().to_lowercase() == to) {
+        return Err(format!("{to} asked not to be contacted again. Nothing was sent."));
+    }
+    let warming = first_sent_at.is_none_or(|first| now.saturating_sub(first) < WARMUP_DAYS * 86_400_000);
+    let cap = if warming { WARMUP_PER_DAY } else { PER_DAY };
+    if sent_today >= cap {
+        return Err(format!(
+            "Today's limit of {cap} emails is reached{}. This protects your address from spam filters. Send the rest tomorrow.",
+            if warming { " (new mailboxes warm up for 14 days)" } else { "" }
+        ));
+    }
+    let first_contact = out.in_reply_to.as_deref().is_none_or(str::is_empty);
+    let body = out.body.to_lowercase();
+    let has_opt_out = ["no thanks", "unsubscribe", "won't write again", "not hear from", "désinscri", "ne plus recevoir", "plus vous écrire"].iter().any(|w| body.contains(w));
+    if first_contact && !has_opt_out {
+        return Err("A first message to someone new needs an opt-out line, for example: If you'd rather not hear from me again, just reply \"no thanks\".".into());
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -275,6 +304,22 @@ mod tests {
         let raw = String::from_utf8(build(&account(), &out).unwrap().formatted()).unwrap();
         assert!(raw.contains("In-Reply-To: <abc123@hotel.example>"));
         assert!(raw.contains("Lumina <shop@lumina.example>"));
+    }
+
+    #[test]
+    fn outgoing_limits() {
+        let reply = Outgoing { to: "a@b.example".into(), subject: "Re: x".into(), body: "Yes".into(), in_reply_to: Some("m@b".into()), references: None };
+        let day = 86_400_000;
+        assert!(check_limits(0, None, 0, &reply, &[]).is_ok());
+        assert!(check_limits(20, None, 0, &reply, &[]).is_err(), "warm-up cap");
+        assert!(check_limits(20, Some(0), 20 * day, &reply, &[]).is_ok());
+        assert!(check_limits(50, Some(0), 20 * day, &reply, &[]).is_err());
+        assert!(check_limits(0, None, 0, &reply, &["A@B.example".into()]).is_err(), "opt-out list");
+        let mut cold = reply.clone();
+        cold.in_reply_to = None;
+        assert!(check_limits(0, None, 0, &cold, &[]).is_err(), "needs an opt-out line");
+        cold.body = "Hello. If you'd rather not hear from me again, just reply \"no thanks\".".into();
+        assert!(check_limits(0, None, 0, &cold, &[]).is_ok());
     }
 
     #[test]

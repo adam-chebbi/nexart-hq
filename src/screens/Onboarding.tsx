@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { DEPARTMENTS, sortFloors } from "../domain/departments";
+import { DEPARTMENTS, spec, sortFloors } from "../domain/departments";
 import {
   CURRENCIES,
   PACKS,
@@ -12,6 +12,7 @@ import {
   suggestFloors,
   suggestNames,
   type AdaptiveQuestion,
+  UNDECIDED,
 } from "../domain/onboarding";
 import { companyName, planCompany } from "../domain/starter";
 import type { DepartmentId, Profile } from "../domain/types";
@@ -268,6 +269,7 @@ function StepView({ step, profile, floors, update, setFloors, onEnter }: StepPro
               update({ timeEaters: has ? profile.timeEaters.filter((t) => t !== v) : [...profile.timeEaters, v] });
             }}
           />
+          {profile.timeEaters.length === 0 && <p className="muted small">{t("Don't know yet? Go on: I'll open the floors companies like yours start with, and the CEO floor will help you find out.")}</p>}
         </Ask>
       );
     case "locale":
@@ -300,6 +302,10 @@ function StepView({ step, profile, floors, update, setFloors, onEnter }: StepPro
       return (
         <Ask title={t(q.question)} hint={<WhyIAsk text={t(q.why)} />}>
           <Choices options={q.choices.map((c) => ({ value: c, label: t(c) }))} selected={value ? [value] : []} onPick={setValue} />
+          <button className={`chip ${value === UNDECIDED ? "on" : ""}`} aria-pressed={value === UNDECIDED} onClick={() => setValue(UNDECIDED)}>
+            {t("I don't know yet")}
+          </button>
+          {value === UNDECIDED && <p className="muted small">{t("That's fine. The CEO floor will give you a common starting point to keep or change.")}</p>}
           {otherOpen ? (
             <input autoFocus className="onb-input" placeholder={t("Your answer")} onBlur={(e) => e.target.value && setValue(e.target.value)} onKeyDown={(e) => e.key === "Enter" && onEnter()} />
           ) : (
@@ -333,7 +339,7 @@ function Agreement({ profile, floors, setFloors }: { profile: Profile; floors: D
         <span className="chip on fixed">{t("CEO office")}</span>
         {optional.map((id) => (
           <button key={id} className={`chip ${floors.includes(id) ? "on" : ""}`} aria-pressed={floors.includes(id)} onClick={() => toggle(id)}>
-            {t(DEPARTMENTS[id].name)}
+            {t(spec(id).name)}
           </button>
         ))}
       </div>
@@ -431,7 +437,7 @@ function Understood({ profile, floors, onEdit }: { profile: Profile; floors: Dep
           <p>
             {sortFloors(floors.map((id) => ({ id })))
               .filter((f) => f.id !== "board")
-              .map((f) => t(DEPARTMENTS[f.id].short))
+              .map((f) => t(spec(f.id).short))
               .join(" · ")}
           </p>
         </>

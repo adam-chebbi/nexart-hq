@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
+import { LEVEL } from "./labels";
 import { backend } from "../backend";
-import { DEPARTMENTS } from "../domain/departments";
+import { DEPARTMENTS, spec } from "../domain/departments";
 import type { CatalogSkill, DepartmentId, InstalledSkill, LinkPreview, StoreCatalog } from "../domain/types";
 import { t } from "../i18n";
 import { floors, skillsFor, useStore } from "../store";
@@ -56,7 +57,7 @@ function FloorFilter({ value, onChange }: { value: DepartmentId | "all"; onChang
           .filter((id) => id !== "board")
           .map((id) => (
             <option key={id} value={id}>
-              {t(DEPARTMENTS[id].name)}
+              {t(spec(id).name)}
             </option>
           ))}
       </select>
@@ -90,8 +91,18 @@ function SkillCard(props: {
         {update ? <Pill tone="accent">{t("Update: {version}", { version: c.version })}</Pill> : installed ? <Pill>{t("Installed")}</Pill> : null}
       </div>
       <p className="small">{c.description}</p>
+      <p className="skill-level">
+        <Pill tone={LEVEL[c.level]?.tone ?? "warning"} title={t(LEVEL[c.level]?.help ?? "Not a known level: it is treated as running code and refused.")}>
+          {t(LEVEL[c.level]?.name ?? "Unknown level")}
+        </Pill>
+      </p>
+      {update && "changes" in c && typeof c.changes === "string" && c.changes && (
+        <Alert tone="info" title={t("What changed in version {v}", { v: c.version })}>
+          {c.changes}
+        </Alert>
+      )}
       <p className="muted small">
-        {t(DEPARTMENTS[c.department]?.name ?? c.department)} · {t("version {v}", { v: installed?.version ?? c.version })} · {t("by {who}", { who: c.author })} ·{" "}
+        {t(spec(c.department).name)} · {t("version {v}", { v: installed?.version ?? c.version })} · {t("by {who}", { who: c.author })} ·{" "}
         {t("checksum")} <code title={c.sha256}>{c.sha256.slice(0, 8)}</code>
         {installed?.source && <> · {t(SOURCE[installed.source] ?? installed.source)}</>}
       </p>
@@ -104,7 +115,7 @@ function SkillCard(props: {
           <button
             className="btn btn-small btn-primary"
             disabled={!props.floorOpen}
-            title={props.floorOpen ? t("Check and install") : t("Open the {floor} floor first", { floor: t(DEPARTMENTS[c.department]?.name ?? c.department) })}
+            title={props.floorOpen ? t("Check and install") : t("Open the {floor} floor first", { floor: t(spec(c.department).name) })}
             onClick={props.onInstall}
           >
             {update ? t("Update") : t("Install")}
@@ -120,12 +131,13 @@ function SkillCard(props: {
             {t("Remove")}
           </button>
         )}
-        {!props.floorOpen && !installed && <span className="muted small">{t("Needs the {floor} floor", { floor: t(DEPARTMENTS[c.department]?.name ?? c.department) })}</span>}
+        {!props.floorOpen && !installed && <span className="muted small">{t("Needs the {floor} floor", { floor: t(spec(c.department).name) })}</span>}
       </div>
       {props.preview !== null && <Markdown className="skill-preview" text={props.preview} />}
     </li>
   );
 }
+
 
 function usePreview(read: (id: string) => Promise<string>) {
   const [preview, setPreview] = useState<{ id: string; text: string } | null>(null);

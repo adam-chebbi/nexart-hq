@@ -17,6 +17,10 @@ import type {
   CompanyEvent,
   Department,
   DepartmentId,
+  Profile,
+  Task,
+  Person,
+  FloorPatch,
   ClientQuery,
   InstalledSkill,
   Lead,
@@ -32,6 +36,8 @@ import type {
   Snapshot,
   UsageSummary,
 } from "../domain/types";
+import { alwaysAsks } from "../domain/departments";
+import type { MediaItem } from "../domain/media";
 import catalogFile from "../../skills/catalog.json";
 
 export type SaverLevel = "maximum" | "balanced" | "quality";
@@ -97,6 +103,19 @@ export interface Backend {
   aiResume(): Promise<AiStatus>;
   addFloor(department: Department): Promise<Snapshot>;
   removeFloor(id: DepartmentId): Promise<Snapshot>;
+  /** Rename, pause or change the trust level of a floor (PRD D1, 14.1). */
+  updateFloor(id: DepartmentId, patch: FloorPatch): Promise<Snapshot>;
+  reorderFloors(ids: DepartmentId[]): Promise<Snapshot>;
+  /** "Always allow this kind" (PRD 14.3). */
+  allowKind(id: DepartmentId, kind: string, allow: boolean): Promise<Snapshot>;
+  /** Replaces a floor's memory (PRD 10.3). */
+  setMemory(id: DepartmentId, lines: string[]): Promise<Snapshot>;
+  /** Settings → My company (PRD N11). */
+  updateCompany(profile: Profile | null, brief: string | null): Promise<Snapshot>;
+  /** PRD 14.5: a folder of normal files; returns its path. */
+  exportEverything(): Promise<string>;
+  /** PRD 14.5: deletes the company folder after the owner types its name. */
+  deleteEverything(typed: string): Promise<void>;
   skillsCatalog(): Promise<CatalogSkill[]>;
   skillInstall(id: string): Promise<Snapshot>;
   skillRemove(id: string): Promise<Snapshot>;
@@ -119,6 +138,16 @@ export interface Backend {
   updateCheck(): Promise<UpdateInfo | null>;
   updateInstall(): Promise<void>;
   socialSave(post: PostInput): Promise<Snapshot>;
+  /** PRD M5: the media library in <company>/media. Files go as [name, base64]. */
+  mediaList(): Promise<MediaItem[]>;
+  /** PRD 9.2 Work and People. */
+  taskSave(task: Task): Promise<Snapshot>;
+  taskDelete(id: string): Promise<Snapshot>;
+  personSave(person: Person): Promise<Snapshot>;
+  personDelete(id: string): Promise<Snapshot>;
+  mediaAdd(files: [string, string][]): Promise<MediaItem[]>;
+  mediaCaption(name: string, text: string): Promise<MediaItem[]>;
+  mediaRemove(name: string): Promise<MediaItem[]>;
   socialDelete(id: string): Promise<Snapshot>;
   socialApprove(ids: string[]): Promise<Snapshot>;
   socialMarkPublished(id: string, network: NetworkId): Promise<Snapshot>;
@@ -202,6 +231,13 @@ const desktop: Backend = {
   aiResume: () => invoke<AiStatus>("ai_resume"),
   addFloor: (department) => invoke<Snapshot>("add_floor", { department }),
   removeFloor: (id) => invoke<Snapshot>("remove_floor", { id }),
+  updateFloor: (id, patch) => invoke<Snapshot>("update_floor", { id, patch }),
+  reorderFloors: (ids) => invoke<Snapshot>("reorder_floors", { ids }),
+  allowKind: (id, kind, allow) => invoke<Snapshot>("allow_kind", { id, kind, allow }),
+  setMemory: (id, lines) => invoke<Snapshot>("set_memory", { id, lines }),
+  updateCompany: (profile, brief) => invoke<Snapshot>("update_company", { profile, brief }),
+  exportEverything: () => invoke<string>("export_everything"),
+  deleteEverything: (typed) => invoke<void>("delete_everything", { typed }),
   skillsCatalog: () => invoke<CatalogSkill[]>("skills_catalog"),
   skillInstall: (id) => invoke<Snapshot>("skill_install", { id }),
   skillRemove: (id) => invoke<Snapshot>("skill_remove", { id }),
@@ -224,6 +260,14 @@ const desktop: Backend = {
   updateCheck: () => invoke<UpdateInfo | null>("update_check"),
   updateInstall: () => invoke("update_install"),
   socialSave: (post) => invoke<Snapshot>("social_save", { post }),
+  mediaList: () => invoke<MediaItem[]>("media_list"),
+  taskSave: (task) => invoke<Snapshot>("task_save", { task }),
+  taskDelete: (id) => invoke<Snapshot>("task_delete", { id }),
+  personSave: (person) => invoke<Snapshot>("person_save", { person }),
+  personDelete: (id) => invoke<Snapshot>("person_delete", { id }),
+  mediaAdd: (files) => invoke<MediaItem[]>("media_add", { files }),
+  mediaCaption: (name, text) => invoke<MediaItem[]>("media_caption", { name, text }),
+  mediaRemove: (name) => invoke<MediaItem[]>("media_remove", { name }),
   socialDelete: (id) => invoke<Snapshot>("social_delete", { id }),
   socialApprove: (ids) => invoke<Snapshot>("social_approve", { ids }),
   socialMarkPublished: (id, network) => invoke<Snapshot>("social_mark_published", { id, network }),
@@ -376,6 +420,8 @@ function browserBackend(): Backend {
     },
     async addDraft(draft) {
       if (!memory) throw new Error("No company is open yet.");
+      const floor = memory.state.departments.find((d) => d.id === draft.departmentId);
+      if (floor?.paused) throw new Error(`${floor.name} is paused. Resume it to give it work.`);
       const a: Approval = { ...draft, id: `apr-${Date.now()}-${n++}`, status: "waiting", createdAt: Date.now(), decidedAt: null, file: null };
       memory = save({
         ...memory,
@@ -429,6 +475,53 @@ function browserBackend(): Backend {
       return update({ ...m.state, departments: m.state.departments.filter((x) => x.id !== id) }, [
         event("department_closed", id, `${d?.name ?? id} moved out; its files stay in the folder`),
       ]);
+    },
+    async updateFloor(id, patch) {
+      const m = need();
+      if (patch.paused && (id === "board" || id === "ceo")) throw new Error("The Board and the CEO floor cannot be paused.");
+      const departments = m.state.departments.map((d) =>
+        d.id !== id ? d : { ...d, ...Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined)), allow: (patch.trust ?? d.trust ?? 1) < 3 ? [] : d.allow },
+      );
+      const name = departments.find((d) => d.id === id)?.name ?? id;
+      return update({ ...m.state, departments }, [event("department_changed", id, `${name} changed`)]);
+    },
+    async reorderFloors(ids) {
+      const m = need();
+      const departments = m.state.departments.map((d) => ({ ...d, rank: ids.indexOf(d.id) < 0 ? null : ids.indexOf(d.id) }));
+      return update({ ...m.state, departments }, [event("department_changed", null, "The floors were put in a new order")]);
+    },
+    async allowKind(id, kind, allow) {
+      const m = need();
+      if (alwaysAsks(kind)) throw new Error("This kind always needs your approval.");
+      const d = m.state.departments.find((x) => x.id === id);
+      if (allow && (d?.trust ?? 1) < 3) throw new Error("Set this floor to level 3, Act with limits, first.");
+      const departments = m.state.departments.map((x) => (x.id !== id ? x : { ...x, allow: [...(x.allow ?? []).filter((k) => k !== kind), ...(allow ? [kind] : [])] }));
+      return update({ ...m.state, departments }, [event("department_changed", id, `${d?.name ?? id} ${allow ? "may now file" : "will ask again for"} "${kind}" without asking`)]);
+    },
+    async setMemory(id, lines) {
+      const m = need();
+      const clean = lines.map((l) => l.replace(/\n/g, " ").trim()).filter(Boolean);
+      memory = save({ ...m, memory: { ...(m.memory ?? {}), [id]: clean }, events: [...m.events, event("memory_changed", id, `Memory now has ${clean.length} line${clean.length === 1 ? "" : "s"}`)] });
+      return memory;
+    },
+    async exportEverything() {
+      throw new Error("Exporting works in the desktop app.");
+    },
+    async deleteEverything(typed) {
+      const m = need();
+      const name = m.root.replace("(browser preview) ", "");
+      if (typed.trim() !== name) throw new Error(`Type the folder name exactly: ${name}`);
+      memory = null;
+      try {
+        localStorage.removeItem(KEY);
+      } catch {
+        /* nothing stored */
+      }
+    },
+    async updateCompany(profile, brief) {
+      const m = need();
+      memory = save({ ...m, brief: brief ?? m.brief, state: { ...m.state, profile: profile ?? m.state.profile }, events: [...m.events, event("company_changed", null, "The company answers and brief were updated")] });
+      return memory;
     },
     async skillsCatalog() {
       return CATALOG;
@@ -499,6 +592,45 @@ function browserBackend(): Backend {
       throw new Error(DESKTOP_ONLY_FEATURE);
     },
     async updateInstall() {},
+    async mediaList() {
+      return [];
+    },
+    async taskSave(task) {
+      const m = need();
+      if (!task.title.trim()) throw new Error("Give the task a title.");
+      const list = [...(m.state.tasks ?? [])];
+      const i = list.findIndex((x) => x.id === task.id);
+      const doneAt = task.status === "done" ? (task.doneAt ?? Date.now()) : null;
+      if (i >= 0) list[i] = { ...task, doneAt };
+      else list.push({ ...task, id: `task-${Date.now()}`, createdAt: Date.now(), doneAt });
+      return update({ ...m.state, tasks: list }, [event("task_changed", task.departmentId, `Task: ${task.title}`)]);
+    },
+    async taskDelete(id) {
+      const m = need();
+      return update({ ...m.state, tasks: (m.state.tasks ?? []).filter((x) => x.id !== id) }, [event("task_changed", null, "Task removed")]);
+    },
+    async personSave(person) {
+      const m = need();
+      if (!person.name.trim()) throw new Error("Write a name.");
+      const list = [...(m.state.people ?? [])];
+      const i = list.findIndex((x) => x.id === person.id);
+      if (i >= 0) list[i] = person;
+      else list.push({ ...person, id: `person-${Date.now()}`, createdAt: Date.now() });
+      return update({ ...m.state, people: list }, [event("person_changed", null, `Contact saved: ${person.name}`)]);
+    },
+    async personDelete(id) {
+      const m = need();
+      return update({ ...m.state, people: (m.state.people ?? []).filter((x) => x.id !== id) }, [event("person_changed", null, "Contact removed")]);
+    },
+    async mediaAdd() {
+      throw new Error(DESKTOP_ONLY_FEATURE);
+    },
+    async mediaCaption() {
+      return [];
+    },
+    async mediaRemove() {
+      return [];
+    },
     async socialSave(input) {
       const m = need();
       const posts = [...(m.state.posts ?? [])];

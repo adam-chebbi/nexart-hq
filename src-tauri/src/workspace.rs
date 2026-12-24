@@ -38,6 +38,61 @@ pub struct Department {
     pub name: String,
     pub lead: String,
     pub charter: String,
+    /// A paused floor takes no new work (PRD D1, T6).
+    #[serde(default)]
+    pub paused: bool,
+    /// 1 Suggest, 2 Prepare, 3 Act with limits (PRD 14.1). New floors start at 1.
+    #[serde(default = "first_level")]
+    pub trust: u8,
+    /// Kinds of draft the owner chose to "Always allow" (PRD 14.3). Used only at level 3.
+    #[serde(default)]
+    pub allow: Vec<String>,
+    /// Position in the building, set when the owner reorders floors.
+    #[serde(default)]
+    pub rank: Option<i32>,
+    /// Role, tasks and limits of a custom floor (PRD 10.2). Shape owned by the interface.
+    #[serde(default)]
+    pub spec: Option<Value>,
+    /// Which AI this floor uses (PRD A6): {"mode":"none"} keeps its work on this
+    /// computer; {"provider","model"} picks one; absent means the company's choice.
+    #[serde(default)]
+    pub ai: Option<Value>,
+}
+
+fn first_level() -> u8 {
+    1
+}
+
+impl Default for Department {
+    fn default() -> Self {
+        Self { id: String::new(), name: String::new(), lead: String::new(), charter: String::new(), paused: false, trust: 1, allow: vec![], rank: None, spec: None, ai: None }
+    }
+}
+
+/// Changes the owner can make to a floor.
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FloorPatch {
+    pub name: Option<String>,
+    pub lead: Option<String>,
+    pub paused: Option<bool>,
+    pub trust: Option<u8>,
+    /// Null clears the floor's own AI choice.
+    #[serde(default, deserialize_with = "some_value")]
+    pub ai: Option<Value>,
+}
+
+/// Tells "absent" (None) from an explicit null (Some(Null)).
+fn some_value<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Value>, D::Error> {
+    Value::deserialize(d).map(Some)
+}
+
+/// Kinds that are never allowed without a fresh approval (PRD 14.2).
+const ALWAYS_ASK: [&str; 9] = ["money", "send", "publish", "sign", "delete", "account", "personal", "install", "permission"];
+
+pub fn always_asks(kind: &str) -> bool {
+    let k = kind.to_lowercase();
+    ALWAYS_ASK.iter().any(|w| k.split([':', '-', ' ']).any(|part| part.starts_with(w)))
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -81,6 +136,12 @@ pub struct Approval {
     /// A tool call that runs only when the owner approves (MCP writes).
     #[serde(default)]
     pub action: Option<ToolAction>,
+    /// What sort of work this is, for "Always allow this kind" (PRD 14.3).
+    #[serde(default)]
+    pub kind: Option<String>,
+    /// True when the floor's own allowance approved it, not a click (PRD 14.1 level 3).
+    #[serde(default)]
+    pub auto: bool,
 }
 
 /// One call to a connected tool, waiting for the owner.
@@ -114,6 +175,12 @@ pub struct State {
     /// The company's details printed on its documents.
     #[serde(default)]
     pub billing: Option<crate::finance::Billing>,
+    /// Work: tasks as a list, board or calendar (PRD 9.2).
+    #[serde(default)]
+    pub tasks: Vec<crate::team::Task>,
+    /// People: teammates, clients, suppliers (PRD 9.2).
+    #[serde(default)]
+    pub people: Vec<crate::team::Person>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -134,6 +201,8 @@ pub struct Snapshot {
     pub brief: String,
     pub state: State,
     pub events: Vec<Event>,
+    /// Each floor's memory.md, one line per item (PRD 10.3).
+    pub memory: std::collections::BTreeMap<String, Vec<String>>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -149,6 +218,8 @@ pub struct NewApproval {
     pub source: Option<AiSource>,
     #[serde(default)]
     pub action: Option<ToolAction>,
+    #[serde(default)]
+    pub kind: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -327,6 +398,8 @@ impl Workspace {
                 file: None,
                 source: a.source,
                 action: a.action,
+                kind: a.kind,
+                auto: false,
             })
             .collect::<Vec<_>>();
 
@@ -334,7 +407,7 @@ impl Workspace {
             ws.append_event("approval_requested", Some(&a.department_id), &format!("{} is ready to check", a.title))?;
         }
 
-        ws.save_state(&State { profile: input.profile, departments: input.departments, approvals, skills: vec![], posts: vec![], leads: vec![], docs: vec![], billing: None })?;
+        ws.save_state(&State { profile: input.profile, departments: input.departments, approvals, skills: vec![], posts: vec![], leads: vec![], docs: vec![], billing: None, tasks: vec![], people: vec![] })?;
         Ok(ws)
     }
 
@@ -459,6 +532,11 @@ impl Workspace {
         crate::crypt::append_line(&self.data(EVENTS_FILE), &line, self.lock())
     }
 
+    /// The whole activity log, for the export (PRD 14.5).
+    pub fn read_all_events(&self) -> Result<Vec<Event>, String> {
+        Ok(crate::crypt::read_lines(&self.data(EVENTS_FILE), self.lock()).iter().filter_map(|l| serde_json::from_str(l).ok()).collect())
+    }
+
     pub fn read_events(&self) -> Result<Vec<Event>, String> {
         // A torn last line after a crash is skipped, not fatal.
         let mut events: Vec<Event> = crate::crypt::read_lines(&self.data(EVENTS_FILE), self.lock())
@@ -475,6 +553,7 @@ impl Workspace {
         Ok(Snapshot {
             root: self.root.to_string_lossy().into_owned(),
             brief: fs::read_to_string(self.root.join("company.md")).unwrap_or_default(),
+            memory: state_memory(self)?,
             state: self.load_state()?,
             events: self.read_events()?,
         })
@@ -483,9 +562,15 @@ impl Workspace {
     /// Puts a new draft on the Approvals desk.
     pub fn add_draft(&self, a: NewApproval) -> Result<(), String> {
         let mut state = self.load_state()?;
-        if !state.departments.iter().any(|d| d.id == a.department_id) {
+        let Some(floor) = state.departments.iter().find(|d| d.id == a.department_id) else {
             return Err(format!("There is no {} floor in this company.", a.department_id));
+        };
+        if floor.paused {
+            return Err(format!("{} is paused. Resume it to give it work.", floor.name));
         }
+        let allowed = floor.trust >= 3
+            && a.action.is_none()
+            && a.kind.as_deref().is_some_and(|k| !always_asks(k) && floor.allow.iter().any(|x| x == k));
         let approval = Approval {
             id: new_id("apr", state.approvals.len()),
             department_id: a.department_id,
@@ -500,11 +585,19 @@ impl Workspace {
             file: None,
             source: a.source,
             action: a.action,
+            kind: a.kind,
+            auto: false,
         };
         let (dept, title) = (approval.department_id.clone(), approval.title.clone());
+        let id = approval.id.clone();
         state.approvals.push(approval);
         self.save_state(&state)?;
-        self.append_event("approval_requested", Some(&dept), &format!("{title} is ready to check"))
+        self.append_event("approval_requested", Some(&dept), &format!("{title} is ready to check"))?;
+        if allowed {
+            // Level 3: a kind the owner already allowed is filed without a click.
+            self.decide_inner(&id, true, None, true)?;
+        }
+        Ok(())
     }
 
     /// Records one AI call with its tokens (PRD K1). Written by the core, not the interface.
@@ -519,6 +612,10 @@ impl Workspace {
     /// The only way an approval changes status. Approving writes the
     /// (possibly edited) content to the department's work folder.
     pub fn decide(&self, id: &str, approve: bool, edited: Option<String>) -> Result<(), String> {
+        self.decide_inner(id, approve, edited, false)
+    }
+
+    fn decide_inner(&self, id: &str, approve: bool, edited: Option<String>, auto: bool) -> Result<(), String> {
         let mut state = self.load_state()?;
         let approval = state
             .approvals
@@ -529,10 +626,12 @@ impl Workspace {
             return Err(format!("\"{}\" was already decided", approval.title));
         }
 
+        let corrected = edited.as_ref().is_some_and(|t| t.trim() != approval.content.trim());
         if let Some(text) = edited {
             approval.content = text;
         }
         approval.decided_at = Some(now_ms());
+        approval.auto = auto;
         let dept = approval.department_id.clone();
         let title = approval.title.clone();
 
@@ -542,6 +641,12 @@ impl Workspace {
             if let Some(parent) = path.parent() {
                 fs::create_dir_all(parent).map_err(err)?;
             }
+            // PRD 9.2 Files "with versions": an earlier approved version is kept, never overwritten.
+            if path.is_file() {
+                let versions = self.root.join(format!("departments/{dept}/work/versions"));
+                fs::create_dir_all(&versions).map_err(err)?;
+                fs::rename(&path, versions.join(format!("{}-{}.md", slug(&title), now_ms()))).map_err(err)?;
+            }
             write(&path, &format!("# {title}\n\n{}\n", approval.content))?;
             approval.status = ApprovalStatus::Approved;
             approval.file = Some(rel);
@@ -549,17 +654,180 @@ impl Workspace {
             approval.status = ApprovalStatus::Rejected;
         }
 
-        let verdict = if approve { "Approved" } else { "Rejected" };
+        let verdict = match (approve, auto) {
+            (true, true) => "Approved by its allowance",
+            (true, false) => "Approved",
+            _ => "Rejected",
+        };
         let mut log = OpenOptions::new()
             .append(true)
             .open(self.root.join("board").join("decisions.md"))
             .map_err(err)?;
         writeln!(log, "\n- {verdict}: {title} ({dept}), at {} ms since 1970", now_ms()).map_err(err)?;
 
+        let file = state.approvals.iter().find(|a| a.id == id).and_then(|a| a.file.clone());
         self.save_state(&state)?;
         let kind = if approve { "approval_approved" } else { "approval_rejected" };
-        self.append_event(kind, Some(&dept), &format!("{verdict}: {title}"))
+        self.append_event(kind, Some(&dept), &format!("{verdict}: {title}"))?;
+        if corrected && approve {
+            // The owner's edit is something the floor should learn (PRD 10.3).
+            let place = file.unwrap_or_default();
+            self.remember(&dept, &format!("The owner corrected \"{title}\" before approving. Follow the approved version ({place}) next time."))?;
+        }
+        Ok(())
     }
+
+    fn memory_path(&self, dept: &str) -> PathBuf {
+        self.root.join("departments").join(dept).join("memory.md")
+    }
+
+    /// The floor's memory: the bullet lines of its memory.md.
+    pub fn memory(&self, dept: &str) -> Vec<String> {
+        fs::read_to_string(self.memory_path(dept))
+            .unwrap_or_default()
+            .lines()
+            .filter_map(|l| l.trim().strip_prefix("- "))
+            .map(|l| l.trim().to_owned())
+            .filter(|l| !l.is_empty())
+            .collect()
+    }
+
+    /// Replaces the floor's memory. The owner can read, correct and delete every line.
+    pub fn set_memory(&self, dept: &str, lines: &[String]) -> Result<(), String> {
+        let state = self.load_state()?;
+        let floor = state.departments.iter().find(|d| d.id == dept).ok_or_else(|| format!("There is no {dept} floor."))?;
+        let mut text = format!("# What {} knows about this company\n\nOne line per item. Edit or delete any line.\n\n", floor.name);
+        for l in lines.iter().map(|l| l.replace('\n', " ")).filter(|l| !l.trim().is_empty()) {
+            text.push_str(&format!("- {}\n", l.trim()));
+        }
+        let path = self.memory_path(dept);
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent).map_err(err)?;
+        }
+        write(&path, &text)?;
+        self.append_event("memory_changed", Some(dept), &format!("{} memory now has {} line{}", floor.name, lines.len(), if lines.len() == 1 { "" } else { "s" }))
+    }
+
+    /// Adds one line to a floor's memory.
+    pub fn remember(&self, dept: &str, line: &str) -> Result<(), String> {
+        let mut lines = self.memory(dept);
+        if lines.iter().any(|l| l == line) {
+            return Ok(());
+        }
+        lines.push(line.to_owned());
+        // Memory stays short so it costs few tokens (PRD K).
+        if lines.len() > 40 {
+            lines.drain(..lines.len() - 40);
+        }
+        self.set_memory(dept, &lines)
+    }
+
+    /// Rename, pause or change the trust level of a floor (PRD D1, 14.1).
+    pub fn update_department(&self, id: &str, patch: FloorPatch) -> Result<(), String> {
+        let mut state = self.load_state()?;
+        let floor = state.departments.iter_mut().find(|d| d.id == id).ok_or_else(|| format!("There is no {id} floor."))?;
+        let mut said = vec![];
+        if let Some(name) = patch.name.map(|n| n.trim().to_owned()).filter(|n| !n.is_empty() && *n != floor.name) {
+            said.push(format!("renamed from {} to {name}", floor.name));
+            floor.name = name.chars().take(40).collect();
+        }
+        if let Some(lead) = patch.lead.map(|n| n.trim().to_owned()).filter(|n| !n.is_empty()) {
+            floor.lead = lead.chars().take(40).collect();
+        }
+        if let Some(paused) = patch.paused.filter(|p| *p != floor.paused) {
+            if paused && (id == "board" || id == "ceo") {
+                return Err("The Board and the CEO floor cannot be paused.".into());
+            }
+            floor.paused = paused;
+            said.push(if paused { "paused".into() } else { "back at work".into() });
+        }
+        if let Some(trust) = patch.trust.filter(|t| *t != floor.trust) {
+            if !(1..=3).contains(&trust) {
+                return Err("Trust goes from 1 to 3.".into());
+            }
+            floor.trust = trust;
+            if trust < 3 {
+                floor.allow.clear();
+            }
+            said.push(format!("trust level {trust}"));
+        }
+        if let Some(ai) = patch.ai {
+            floor.ai = if ai.is_null() { None } else { Some(ai) };
+            said.push(match floor.ai.as_ref().and_then(|v| v.get("mode")).and_then(Value::as_str) {
+                Some("none") => "keeps its work on this computer (no AI)".into(),
+                _ => match floor.ai.as_ref().and_then(|v| v.get("provider")).and_then(Value::as_str) {
+                    Some(p) => format!("uses {p}"),
+                    None => "uses the company's AI".into(),
+                },
+            });
+        }
+        let name = floor.name.clone();
+        self.save_state(&state)?;
+        if said.is_empty() {
+            return Ok(());
+        }
+        self.append_event("department_changed", Some(id), &format!("{name}: {}", said.join(", ")))
+    }
+
+    /// Settings → My company (PRD N11): new answers and a new Company Brief.
+    /// The old brief is kept in .nexart/backups first by the daily backup.
+    pub fn update_company(&self, profile: Option<Value>, brief: Option<String>) -> Result<(), String> {
+        let mut state = self.load_state()?;
+        if let Some(p) = profile {
+            if !p.is_object() {
+                return Err("The company answers are not readable.".into());
+            }
+            state.profile = p;
+        }
+        self.save_state(&state)?;
+        if let Some(b) = brief {
+            write(&self.root.join("company.md"), &b)?;
+        }
+        self.append_event("company_changed", None, "The company answers and brief were updated")
+    }
+
+    /// True when the owner chose to keep this floor's work off every AI provider.
+    pub fn floor_without_ai(&self, id: &str) -> bool {
+        self.load_state()
+            .ok()
+            .and_then(|s| s.departments.into_iter().find(|d| d.id == id))
+            .and_then(|d| d.ai)
+            .is_some_and(|v| v.get("mode").and_then(Value::as_str) == Some("none"))
+    }
+
+    /// Puts the floors in the owner's order. Board and CEO stay on top.
+    pub fn reorder_departments(&self, ids: &[String]) -> Result<(), String> {
+        let mut state = self.load_state()?;
+        for d in state.departments.iter_mut() {
+            d.rank = ids.iter().position(|x| *x == d.id).map(|p| p as i32);
+        }
+        self.save_state(&state)?;
+        self.append_event("department_changed", None, "The floors were put in a new order")
+    }
+
+    /// "Always allow this kind" (PRD 14.3). Never for the list in 14.2.
+    pub fn allow_kind(&self, id: &str, kind: &str, allow: bool) -> Result<(), String> {
+        if always_asks(kind) {
+            return Err("This kind always needs your approval.".into());
+        }
+        let mut state = self.load_state()?;
+        let floor = state.departments.iter_mut().find(|d| d.id == id).ok_or_else(|| format!("There is no {id} floor."))?;
+        if allow && floor.trust < 3 {
+            return Err("Set this floor to level 3, Act with limits, first.".into());
+        }
+        floor.allow.retain(|k| k != kind);
+        if allow {
+            floor.allow.push(kind.to_owned());
+        }
+        let name = floor.name.clone();
+        self.save_state(&state)?;
+        let verb = if allow { "may now file" } else { "will ask again for" };
+        self.append_event("department_changed", Some(id), &format!("{name} {verb} \"{kind}\" without asking"))
+    }
+}
+
+fn state_memory(ws: &Workspace) -> Result<std::collections::BTreeMap<String, Vec<String>>, String> {
+    Ok(ws.load_state()?.departments.iter().map(|d| (d.id.clone(), ws.memory(&d.id))).collect())
 }
 
 fn write(path: &Path, text: &str) -> Result<(), String> {
@@ -591,6 +859,7 @@ mod tests {
                 name: "Marketing".into(),
                 lead: "Marketing agent".into(),
                 charter: "# Marketing\n".into(),
+                ..Default::default()
             }],
             approvals: vec![NewApproval {
                 department_id: "marketing".into(),
@@ -601,6 +870,7 @@ mod tests {
                 can_undo: true,
                 source: None,
                 action: None,
+                kind: None,
             }],
         }
     }
@@ -654,6 +924,7 @@ mod tests {
             can_undo: true,
             source: Some(AiSource { provider: "openrouter".into(), model: "x".into(), input_tokens: Some(1000), output_tokens: Some(200) }),
             action: None,
+            kind: None,
         })
         .unwrap();
         let snap = ws.snapshot().unwrap();
@@ -662,10 +933,43 @@ mod tests {
         assert!(snap.events.iter().any(|e| e.kind == "ai_call" && e.summary.contains("1200 tokens")));
         assert!(snap.brief.starts_with("# Lumina"));
         // A floor that does not exist is refused.
-        let mut bad = NewApproval { department_id: "legal".into(), title: "x".into(), reason: "".into(), affects: "".into(), content: "".into(), can_undo: true, source: None, action: None };
+        let mut bad = NewApproval { department_id: "legal".into(), title: "x".into(), reason: "".into(), affects: "".into(), content: "".into(), can_undo: true, source: None, action: None, kind: None };
         assert!(ws.add_draft(bad).is_err());
-        bad = NewApproval { department_id: "marketing".into(), title: "y".into(), reason: "".into(), affects: "".into(), content: "".into(), can_undo: true, source: None, action: None };
+        bad = NewApproval { department_id: "marketing".into(), title: "y".into(), reason: "".into(), affects: "".into(), content: "".into(), can_undo: true, source: None, action: None, kind: None };
         assert!(ws.add_draft(bad).is_ok());
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn trust_pause_memory_and_allowances() {
+        let root = temp_root("trust");
+        let ws = Workspace::create(root.clone(), sample()).unwrap();
+        let draft = |kind: &str| NewApproval { department_id: "marketing".into(), title: format!("Post plan {kind}"), reason: "".into(), affects: "".into(), content: "Plan".into(), can_undo: true, source: None, action: None, kind: Some(kind.into()) };
+        // New floors start at level 1 and cannot allow kinds yet.
+        assert_eq!(ws.load_state().unwrap().departments[0].trust, 1);
+        assert!(ws.allow_kind("marketing", "doc:post-plan", true).is_err());
+        ws.update_department("marketing", FloorPatch { trust: Some(3), name: Some("Growth".into()), ..Default::default() }).unwrap();
+        assert!(ws.allow_kind("marketing", "send:email", true).is_err(), "14.2 kinds always ask");
+        ws.allow_kind("marketing", "doc:post-plan", true).unwrap();
+        ws.add_draft(draft("doc:post-plan")).unwrap();
+        ws.add_draft(draft("doc:other")).unwrap();
+        let st = ws.load_state().unwrap();
+        assert_eq!(st.departments[0].name, "Growth");
+        let filed = st.approvals.iter().find(|a| a.kind.as_deref() == Some("doc:post-plan")).unwrap();
+        assert!(filed.auto && filed.status == ApprovalStatus::Approved);
+        assert!(st.approvals.iter().any(|a| a.kind.as_deref() == Some("doc:other") && a.status == ApprovalStatus::Waiting));
+        // Pause stops new work; the Board cannot pause.
+        ws.update_department("marketing", FloorPatch { paused: Some(true), ..Default::default() }).unwrap();
+        assert!(ws.add_draft(draft("doc:x")).is_err());
+        // An edited approval teaches the floor.
+        let id = ws.load_state().unwrap().approvals[0].id.clone();
+        ws.decide(&id, true, Some("Better text".into())).unwrap();
+        assert_eq!(ws.memory("marketing").len(), 1);
+        ws.set_memory("marketing", &["Prices in euros".into()]).unwrap();
+        assert_eq!(ws.snapshot().unwrap().memory["marketing"], vec!["Prices in euros".to_string()]);
+        // Lowering trust clears the allowances.
+        ws.update_department("marketing", FloorPatch { trust: Some(2), ..Default::default() }).unwrap();
+        assert!(ws.load_state().unwrap().departments[0].allow.is_empty());
         fs::remove_dir_all(root).unwrap();
     }
 
@@ -673,7 +977,7 @@ mod tests {
     fn floors_open_and_close_without_losing_files() {
         let root = temp_root("floors");
         let ws = Workspace::create(root.clone(), sample()).unwrap();
-        let sales = Department { id: "sales".into(), name: "Sales".into(), lead: "Sales agent".into(), charter: "# Sales\n".into() };
+        let sales = Department { id: "sales".into(), name: "Sales".into(), lead: "Sales agent".into(), charter: "# Sales\n".into(), ..Default::default() };
         ws.add_department(sales.clone()).unwrap();
         assert!(ws.add_department(sales).is_err(), "no second Sales floor");
         assert!(root.join("departments/sales/charter.md").is_file());

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { backend } from "../backend";
-import { DEPARTMENTS } from "../domain/departments";
+import { spec } from "../domain/departments";
 import { floors, useStore } from "../store";
 import { t } from "../i18n";
 import { Alert, EmptyState, Icon, PageHead, copyText, useContextMenu, type MenuItem } from "../design/kit";
@@ -27,7 +27,7 @@ export function FilesScreen() {
     ...floors(snapshot)
       .filter((d) => d.id !== "board")
       .map((d) => ({ name: t("{floor} charter", { floor: t(d.name) }), where: t(d.name), rel: `departments/${d.id}/charter.md` })),
-    ...approved.map((a) => ({ name: a.title, where: t(DEPARTMENTS[a.departmentId].name), rel: a.file as string })),
+    ...approved.map((a) => ({ name: a.title, where: t(spec(a.departmentId).name), rel: a.file as string })),
   ];
 
   // The same actions as the buttons in each row.

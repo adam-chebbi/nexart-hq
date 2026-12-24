@@ -6,7 +6,10 @@ export type Stage = "idea" | "started" | "running" | "growing";
 export type TeamSize = "solo" | "2-5" | "6-50" | "more";
 export type TimeEater = "customers" | "clients" | "content" | "admin" | "planning" | "building";
 export type PackId = "shop-online" | "shop-local" | "beauty" | "freelancer" | "agency" | "software" | "custom";
-export type DepartmentId =
+/** A floor the user described in one sentence (PRD 10.2). */
+export type CustomId = `custom-${string}`;
+export type DepartmentId = StandardId | CustomId;
+export type StandardId =
   | "board"
   | "ceo"
   | "finance"
@@ -34,11 +37,47 @@ export interface Profile {
   details: Record<string, string>;
 }
 
+/** Role, tasks and limits of a floor, in plain words. */
+export interface FloorSpec {
+  name: string;
+  short: string;
+  lead: string;
+  mission: string;
+  results: string[];
+  needsApproval: string;
+}
+
+export type TrustLevel = 1 | 2 | 3;
+
 export interface Department {
   id: DepartmentId;
   name: string;
   lead: string;
   charter: string;
+  /** A paused floor takes no new work (PRD D1, T6). */
+  paused?: boolean;
+  /** PRD 14.1: 1 Suggest, 2 Prepare, 3 Act with limits. */
+  trust?: TrustLevel;
+  /** Kinds of draft filed without a click, at level 3 only (PRD 14.3). */
+  allow?: string[];
+  /** Position set when the owner reorders the building. */
+  rank?: number | null;
+  /** Role of a custom floor (PRD 10.2). */
+  spec?: FloorSpec | null;
+  /** This floor's own AI choice (PRD A6). Absent: the company's choice. */
+  ai?: FloorAi | null;
+}
+
+/** "none" keeps the floor's work on this computer: templates, no provider. */
+export type FloorAi = { mode: "none" } | { provider: string; model: string };
+
+export interface FloorPatch {
+  name?: string;
+  lead?: string;
+  paused?: boolean;
+  trust?: TrustLevel;
+  /** null goes back to the company's choice. */
+  ai?: FloorAi | null;
 }
 
 /** Which AI prepared a draft (PRD A8: the user sees that data left the computer). */
@@ -66,9 +105,13 @@ export interface Approval {
   source?: AiSource | null;
   /** A connected tool call that runs only when approved. */
   action?: ToolAction | null;
+  /** What sort of work this is, for "Always allow this kind" (PRD 14.3). */
+  kind?: string | null;
+  /** Filed by the floor's own allowance (level 3), not by a click. */
+  auto?: boolean;
 }
 
-export type NewApproval = Pick<Approval, "departmentId" | "title" | "reason" | "affects" | "content" | "canUndo"> & { source?: AiSource | null; action?: ToolAction | null };
+export type NewApproval = Pick<Approval, "departmentId" | "title" | "reason" | "affects" | "content" | "canUndo"> & { source?: AiSource | null; action?: ToolAction | null; kind?: string | null };
 
 export interface CompanyEvent {
   id: string;
@@ -99,7 +142,17 @@ export interface CompanyEvent {
     | "doc_saved"
     | "doc_issued"
     | "doc_status"
-    | "doc_deleted";
+    | "doc_deleted"
+    | "department_changed"
+    | "memory_changed"
+    | "exported"
+    | "company_changed"
+    | "media_added"
+    | "media_removed"
+    | "mail_sent"
+    | "task_changed"
+    | "person_changed"
+    | "checkin";
   departmentId: DepartmentId | null;
   summary: string;
 }
@@ -117,8 +170,12 @@ export interface Snapshot {
     leads?: Lead[];
     docs?: Doc[];
     billing?: Billing | null;
+    tasks?: Task[];
+    people?: Person[];
   };
   events: CompanyEvent[];
+  /** Each floor's memory.md, one line per item (PRD 10.3). */
+  memory?: Record<string, string[]>;
 }
 
 export interface NewCompany {
@@ -212,9 +269,11 @@ export interface Post {
   status: "draft" | "approved";
   published: Partial<Record<NetworkId, { at: number; how: "direct" | "assisted"; url: string | null }>>;
   createdAt: number;
+  /** Library files to attach, as media/<name> (PRD M5). */
+  media?: string[];
 }
 
-export type PostInput = Pick<Post, "title" | "text" | "variants" | "networks" | "date"> & { id?: string; time?: string | null };
+export type PostInput = Pick<Post, "title" | "text" | "variants" | "networks" | "date"> & { id?: string; time?: string | null; media?: string[] };
 
 export type LeadStatus = "new" | "contacted" | "replied" | "client" | "no";
 
@@ -318,4 +377,31 @@ export interface DocInput {
   issued: string;
   due: string;
   notes: string;
+}
+
+/** PRD 9.2 Work: a task as a list, board or calendar item. */
+export type TaskStatus = "todo" | "doing" | "done";
+export interface Task {
+  id: string;
+  title: string;
+  notes: string;
+  departmentId: DepartmentId | null;
+  status: TaskStatus;
+  /** YYYY-MM-DD */
+  due: string | null;
+  createdAt: number;
+  doneAt: number | null;
+}
+
+/** PRD 9.2 People: real people the company works with. Agents come from the floors. */
+export type PersonKind = "teammate" | "client" | "supplier" | "other";
+export interface Person {
+  id: string;
+  name: string;
+  kind: PersonKind;
+  role: string;
+  email: string | null;
+  phone: string | null;
+  notes: string;
+  createdAt: number;
 }

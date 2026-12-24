@@ -1,11 +1,11 @@
 import { create } from "zustand";
 import { backend, type AiSettings, type AiStatus } from "./backend";
-import { sortFloors } from "./domain/departments";
+import { registerFloors, sortFloors } from "./domain/departments";
 import type { Approval, Department, DepartmentId, NewApproval, NewCompany, Snapshot } from "./domain/types";
 import { homeScreen } from "./screens/nav";
 import { applyLang, getLang, type Lang } from "./i18n";
 
-export type Screen = "tower" | "today" | "inbox" | "approvals" | "social" | "clients" | "money" | "skills" | "usage" | "files" | "connections" | "settings";
+export type Screen = "tower" | "today" | "inbox" | "approvals" | "social" | "clients" | "money" | "skills" | "usage" | "files" | "connections" | "settings" | "tasks" | "people";
 
 /** The Ask panel: a request for the company, optionally for one floor. */
 export interface AskState {
@@ -16,9 +16,10 @@ export interface AskState {
 /**
  * What a floor's agent is doing, derived only from real data (PRD principle 1).
  * "working" is shown only while a real AI request for that floor is in
- * flight; nothing pretends to be busy. "blocked" arrives with task runs.
+ * flight; nothing pretends to be busy. "blocked" means its last real request
+ * failed (the reason shows in its office); "paused" is the owner's choice.
  */
-export type AgentState = "working" | "waiting" | "done" | "resting";
+export type AgentState = "working" | "waiting" | "blocked" | "done" | "resting" | "paused";
 
 interface Store {
   snapshot: Snapshot | null;
@@ -35,6 +36,13 @@ interface Store {
   ask: AskState | null;
   /** The floor whose agent is waiting for an AI answer right now. */
   working: DepartmentId | null;
+  /** Floors whose last request failed, with the honest reason (PRD T4, D6). */
+  blocked: Partial<Record<DepartmentId, string>>;
+  setBlocked(id: DepartmentId, reason: string | null): void;
+  /** A real handoff between two floors, for the travelling folder (PRD T5). */
+  handoff: { from: DepartmentId; to: DepartmentId; at: number } | null;
+  /** The guided Tower visit, step by step (PRD N10). Null when not shown. */
+  tour: number | null;
   init(): Promise<void>;
   saveAi(settings: Partial<AiSettings>): Promise<void>;
   setAi(ai: AiStatus): void;
@@ -68,6 +76,7 @@ interface Store {
 }
 
 const SIMPLE_KEY = "nexart-hq:simple-view";
+const TOURED = "nexart-hq:toured";
 
 function savedSimpleView(): boolean {
   try {
@@ -99,6 +108,15 @@ export const useStore = create<Store>((set, get) => ({
   ai: null,
   ask: null,
   working: null,
+  blocked: {},
+  handoff: null,
+  tour: null,
+  setBlocked(id, reason) {
+    const blocked = { ...get().blocked };
+    if (reason) blocked[id] = reason;
+    else delete blocked[id];
+    set({ blocked });
+  },
   risen: null,
   lang: getLang(),
   locked: null,
@@ -208,7 +226,17 @@ export const useStore = create<Store>((set, get) => ({
   go: (screen) => set({ screen, inside: screen === "tower" ? get().inside : false }),
   selectFloor: (floor, stepIn = false) => set({ floor, inside: stepIn && floor !== null, screen: "tower" }),
   stepOut: () => set({ inside: false }),
-  settle: () => set({ justOpened: false }),
+  // PRD N10: right after the building rises, the 60-second visit starts once.
+  settle: () => {
+    let toured = false;
+    try {
+      toured = localStorage.getItem(TOURED) === "1";
+      localStorage.setItem(TOURED, "1");
+    } catch {
+      /* offered again next time */
+    }
+    set({ justOpened: false, tour: toured ? get().tour : 0 });
+  },
   setSimpleView(on) {
     try {
       localStorage.setItem(SIMPLE_KEY, on ? "1" : "0");
@@ -219,6 +247,11 @@ export const useStore = create<Store>((set, get) => ({
   },
   clearError: () => set({ error: null }),
 }));
+
+// Renamed and custom floors read right everywhere, before any screen renders.
+useStore.subscribe((s, prev) => {
+  if (s.snapshot !== prev.snapshot) registerFloors(s.snapshot?.state.departments ?? []);
+});
 
 // Derived data, kept outside the store so it is always computed from the snapshot.
 
@@ -235,10 +268,12 @@ export function waiting(s: Snapshot | null, dept?: DepartmentId): Approval[] {
   return approvalsFor(s, dept).filter((a) => a.status === "waiting");
 }
 
-export function agentState(s: Snapshot | null, dept: DepartmentId, working: DepartmentId | null = null): AgentState {
+export function agentState(s: Snapshot | null, dept: DepartmentId, working: DepartmentId | null = null, blocked: Partial<Record<DepartmentId, string>> = {}): AgentState {
   if (working === dept) return "working";
   const list = approvalsFor(s, dept);
   if (list.some((a) => a.status === "waiting")) return "waiting";
+  if (blocked[dept]) return "blocked";
+  if (s?.state.departments.find((d) => d.id === dept)?.paused) return "paused";
   if (list.some((a) => a.status === "approved")) return "done";
   return "resting";
 }

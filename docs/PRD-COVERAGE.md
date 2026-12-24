@@ -1,0 +1,181 @@
+# PRD coverage
+
+Every numbered requirement of the product document (DAYZERO PRD), checked against the code.
+
+**Status:**
+- **Done:** built and covered by tests or a screenshot walk.
+- **Partial:** the main part works; the note says what is missing.
+- **Changed:** replaced on purpose by a later decision, with the reason given.
+- **Open:** not built yet.
+- **Needs people:** cannot be done in code alone.
+
+Last checked: 24 December 2026, on main after 2.1.0.
+
+## Summary
+
+Every P0 requirement is **Done**, except:
+- **Partial:** D2, D4, K2.
+- **Changed by decision:** A1, A7.
+- **Needs people:** K5, K9, X10.
+
+Open items are all P1 or P2.
+
+## Decisions that change the PRD
+
+These were made after the PRD was written:
+
+- **No local AI engine.** Nexart HQ ships no model and no Ollama. The agents use the provider the owner connects (Claude, OpenAI, Gemini, OpenRouter, OmniRoute and others).
+  - Free models carry a Free badge.
+  - "Free only" is on by default.
+- **No server.** Licences are checked offline, and the stores are signed files.
+- **No payment provider** in the app. Pro is sold on Gumroad or Contra.
+
+So:
+- A1 (built-in model) and A7's local fallback are replaced by connected providers and a **template fallback**.
+- 13.2 (local model sizes) no longer applies.
+
+## Onboarding (7.6)
+
+| ID | P | Status | Where |
+|---|---|---|---|
+| N1 | P0 | Done | `screens/Onboarding.tsx`. Opens when no company is open. |
+| N2 | P0 | Done | One question at a time, with buttons and "Other…". |
+| N3 | P0 | Done | Live "What I understood" card, editable (`Understood`). |
+| N4 | P0 | Done | `domain/onboarding.ts` `adaptiveQuestions`. |
+| N5 | P0 | Done | Skip a question, or "Just looking? Open a demo company". |
+| N6 | P0 | Done | Draft kept in local storage. |
+| N7 | P0 | Done | Built-in question tree, zero tokens. |
+| N8 | P0 | Done | An "I don't know yet" chip. Answers left open become a CEO draft, "Decisions to make this week", with a common starting point (`starter.ts` `decisionsToMake`). |
+| N9 | P1 | Open | Fill in from a website, file or voice. |
+| N10 | P0 | Done | A 60-second guided visit of the user's own building (`TowerScreen.tsx` `Tour`). Starts once after the building rises; can be replayed from Settings → My company. |
+| N11 | P0 | Done | Settings → My company edits the answers and company.md (`MyCompany.tsx`, Rust `update_company`). |
+| N12 | P1 | Done | Check-ins at 7 and 30 days on Today. Answers go to the CEO floor's memory (`report.ts` `checkinDue`). |
+| N13 | P0 | Done | No passwords or card numbers are asked. "Why I ask" on adaptive questions. |
+
+## Tower (8)
+
+| ID | P | Status | Where |
+|---|---|---|---|
+| T1 | P0 | Done | Drag, scroll, click; Esc steps out. |
+| T2 | P0 | Done | Floor rail with badges. |
+| T3 | P0 | Done | Cut-away offices, one desk per agent. |
+| T4 | P0 | Done | Working, waiting (raised hand, amber), **blocked (red light, when its last real request failed)**, done, resting, and paused. |
+| T5 | P0 | Done | When one floor really hands work to the next in Ask, a folder travels with a caption (`HandoffFolder`). |
+| T6 | P0 | Done | The office shows the current task, the last source, Pause or Resume, Correct (adds a memory line), and Stop (emergency stop while working). |
+| T7 | P0 | Done | States come from approvals, AI calls and failures only. |
+| T8 | P0 | Done | Simple view, chosen automatically without WebGL. |
+| T9 | P0 | Done | Keyboard, labels, reduced motion. |
+| T10 | P1 | Open | Rooms per industry. |
+| T11 | P1 | Open | Time-lapse and share picture. |
+| T12 | P1 | Open | Drop a file onto a floor. |
+| T13 | P1 Pro | Open | City view. |
+| T14 | P1 | Done | Companion window (`ui/companion.ts`) and tray badge. |
+| T15, T16 | P2 | Open | Decoration; visiting another founder's lobby. |
+
+## Departments (10)
+
+| ID | P | Status | Where |
+|---|---|---|---|
+| D1 | P0 | Done | Create (standard or **custom from one sentence**, 10.2), rename, pause, reorder (Move up / Move down) and remove. Rust: `update_department`, `reorder_departments`. |
+| D2 | P0 | Partial | Ask routes a request to up to three floors in a chain. The Board meeting has the CEO combine the views into one memo. A CEO-led split for ordinary work still uses the chain. |
+| D3 | P0 | Done | `handoffNote` carries the goal, the result and what is open. |
+| D4 | P0 | Partial | Tasks (Work screen), drafts and decisions survive closing. An AI chain that was running when the app closed is not resumed; nothing half-made is kept. |
+| D5 | P0 | Done | Find clients shows a source and date for every fact. The prompt rules require [brackets] for unknowns. |
+| D6 | P0 | Done | Tool rounds capped at 3, a 30-day token budget, and the emergency stop. Failures are reported. |
+| D7 | P0 | Done | Second opinion: a reviewer pass. On by default for Legal, Finance, People and Sales; its notes are shown and added to the draft's "Why". |
+| D8 | P1 | Done | Board meeting mode in Ask: up to three views, then one CEO memo on the Board's desk. |
+| D9 | P2 | Open | Teammates on their own computer. |
+| 10.3 | P0 | Done | Each floor has `departments/<id>/memory.md`. The owner can read, edit and delete every line in the office. Edited approvals and Correct add lines. Memory is sent with each request (at most 15 lines). |
+| 14.1 | P0 | Done | Trust levels 1–3 per floor, starting at 1. |
+| 14.2 | P0 | Done | `always_asks` in Rust: money, send, publish, sign, delete, account, personal data, install, permissions. |
+| 14.3 | P0 | Done | "Always allow this kind" on approval cards, at level 3 only, never for the 14.2 list or tool calls. Rust files allowed kinds without a click and marks them "filed by its allowance". |
+
+## Social Desk (10.9)
+
+| ID | P | Status | Where |
+|---|---|---|---|
+| M1 | P0 | Done | Week calendar; drag to move. |
+| M2 | P0 | Done | Adapt per network, with or without AI. |
+| M3 | P0 | Done | Assisted publishing (copy and open). |
+| M4 | P0 | Done | Approve per post or the whole week. |
+| M5 | P0 | Done | Media library in `<company>/media`. Pictures are resized to square, portrait, story and link sizes. Alt text for images and SRT subtitles for videos. Posts attach files (`media.rs`, `Media.tsx`). Direct publishing sends text only. |
+| M6 | P1 | Done | Bluesky and Mastodon, direct. |
+| M7–M9 | P1 | Open | More direct networks, a comments inbox, results. |
+| M10 | P0 | Done | Direct and Assisted labels. |
+| M11 | P1 Pro | Done | One company folder per brand. |
+| M12 | P0 | Done | No such features exist. |
+
+## Skills (12)
+
+| ID | P | Status | Where |
+|---|---|---|---|
+| S1 | P0 | Done | Store with search, categories, floor filter, preview. |
+| S2 | P0 | Done | Ask suggests a catalog skill the floor has not learned, with one click to learn it. |
+| S3 | P0 | Done | Exact version, sha256, signed store. |
+| S4 | P0 | Done | Levels shown on each card (Text only, Uses tools, Runs code). Rust installs only `text`; the others are refused. |
+| S5 | P0 | Done | Scan before install (`skills.rs`). |
+| S6 | P0 | Done | "What changed in version X" on updates, and Back to version Y. |
+| S7 | P0 | Done | Starter set in the installer. |
+| S8 | P1 | Open | Skill builder. |
+| S9 | P1 | Done | Install from a link, with warnings. |
+| S10 | P1 | Open | Community review. |
+
+## AI (13)
+
+| ID | P | Status | Where |
+|---|---|---|---|
+| A1 | P0 | Changed | No local engine (see the decisions above). Providers connect in about two minutes. |
+| A2 | P0 | Done | Provider screen with Test and plain errors. |
+| A3 | P0 | Done | System vault (keyring). |
+| A4 | P0 | Done | Free only, on by default, enforced in Rust. |
+| A5 | P0 | Done | "About N tokens" before sending. Jobs over 8,000 tokens ask for confirmation. 30-day hard limit. |
+| A6 | P0 | Done | Per floor, in the office: company AI, its own provider and model, or **No AI**. No AI is enforced in Rust `ai_chat`. |
+| A7 | P0 | Changed | Fallback to a **template draft** made on the computer, with the reason shown (there is no local model). |
+| A8 | P0 | Done | Every draft says whether data left the computer. |
+| A9 | P1 | Open | Side-by-side compare. |
+
+## Token Saver (13.4)
+
+| ID | P | Status | Where |
+|---|---|---|---|
+| K1 | P0 | Done | Usage ledger per call and floor. |
+| K2 | P0 | Partial | 30-day budget enforced in Rust. There is no per-task or per-floor budget yet. |
+| K3 | P0 | Done | "What is sent" list in Ask: each part, why it is sent, and about how many tokens. |
+| K4 | P0 | Done | Fixed baseline method; estimates say "about". |
+| K5 | P0 | Needs people | Needs the 100-founder-task test set. |
+| K6 | P0 | Done | `saver::clean` only trims blank space. |
+| K7, K8 | P0 | Done | Cache key includes the brief; cache is per company. |
+| K9 | P0 | Needs people | Same test set as K5. |
+
+## Security and privacy (14)
+
+| ID | P | Status | Where |
+|---|---|---|---|
+| X1 | P0 | Done | Prompt rule. The Inbox marks lines that try to instruct an AI (`suspiciousLines`). Sending always needs approval. |
+| X2 | P0 | Done | Paths are checked to stay inside the company folder. |
+| X3 | P0 | Done | No skill runs code; the "code" level is refused. |
+| X4 | P0 | Done | Stop AI button and Ctrl+Shift+S. |
+| X5 | P0 | Done | Append-only events written only by Rust. |
+| X6 | P0 | Done | Rust `mail::check_limits`: 20 a day during a 14-day warm-up, then 50. Opted-out addresses are refused. A first message to someone new needs an opt-out line. |
+| X7 | P0 | Done | Signed updater. |
+| X8 | P0 | Done | 14 daily backups and restore. |
+| X9 | P1 | Done | Password encryption. |
+| X10 | P0 | Needs people | Independent security review before 1.0. |
+| 14.5 | P0 | Done | Settings → Security → Your data. Export everything writes Markdown and CSV tables, opened in the file manager. Delete everything works after typing the folder name. No telemetry. |
+
+## Daily habit (15) and screens (9.2)
+
+| Item | Status | Where |
+|---|---|---|
+| Morning brief at a chosen time | Done | Notifications settings and the Today screen. |
+| While you were away | Done | Today: counts since the last visit (more than 4 hours away). |
+| Clear approvals from the keyboard | Done | Review mode. |
+| Memory improves with corrections | Done | See 10.3 above. |
+| Building grows with milestones | Done | Real milestones on Today and in the Board office, and one roof flag each in 3D. |
+| Warnings | Done | Do now: overdue invoices and follow-ups. |
+| Weekly report | Done | Evening report and weekly report, filed by the CEO, counted from the log with no AI. |
+| Global shortcut, voice | Open | — |
+| Work screen | Done | Tasks as a list, board (drag between columns) or calendar (drag between days). |
+| People screen | Done | Agents, teammates, clients, suppliers. |
+| Files with versions | Done | An earlier approved version moves to `work/versions/`. |
+| Arabic right-to-left (P1) | Open | — |

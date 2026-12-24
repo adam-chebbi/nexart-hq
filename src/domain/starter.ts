@@ -4,8 +4,8 @@
 // Honesty rule: nothing here invents facts about the business. Anything the
 // user has not told us stays as a [bracket] for them to fill in.
 
-import { DEPARTMENTS, buildDepartment, sortFloors } from "./departments";
-import { PACKS, STAGES, TEAMS, TIME_EATERS, suggestFloors } from "./onboarding";
+import { spec, buildDepartment, sortFloors } from "./departments";
+import { PACKS, STAGES, TEAMS, TIME_EATERS, UNDECIDED, adaptiveQuestions, suggestFloors } from "./onboarding";
 import type { DepartmentId, NewApproval, NewCompany, Profile } from "./types";
 
 const label = <T extends string>(list: { value: T; label: string }[], v: T | null) =>
@@ -37,7 +37,7 @@ export function companyBrief(p: Profile, floors: DepartmentId[]): string {
     ...details,
     "",
     "## Open floors",
-    ...floors.map((f) => `- ${DEPARTMENTS[f].name}: ${DEPARTMENTS[f].mission}`),
+    ...floors.map((f) => `- ${spec(f).name}: ${spec(f).mission}`),
     "",
     "## Rules for every agent",
     "- Agents prepare; the owner approves. Nothing is sent, spent, published, signed or deleted without approval.",
@@ -49,7 +49,7 @@ export function companyBrief(p: Profile, floors: DepartmentId[]): string {
 
 function weekPlan(p: Profile, floors: DepartmentId[]): NewApproval {
   const name = companyName(p);
-  const work = floors.filter((f) => f !== "board" && f !== "ceo").map((f) => DEPARTMENTS[f].name);
+  const work = floors.filter((f) => f !== "board" && f !== "ceo").map((f) => spec(f).name);
   return {
     departmentId: "ceo",
     title: "Your first-week plan",
@@ -174,7 +174,7 @@ function outreachDraft(p: Profile): NewApproval {
 }
 
 function genericFirstStep(id: DepartmentId): NewApproval {
-  const d = DEPARTMENTS[id];
+  const d = spec(id);
   const checklists: Partial<Record<DepartmentId, string[]>> = {
     operations: ["List your three main suppliers: name, contact, what they deliver, how often.", "Write the opening routine in five steps.", "Note the one tool that breaks most often, and who fixes it."],
     delivery: ["Kickoff: goal, people, deadline, what 'done' means.", "Weekly client update: done, next, needs from the client.", "Handover: files, access, how to get help."],
@@ -201,13 +201,33 @@ const MAKERS: Partial<Record<DepartmentId, (p: Profile) => NewApproval>> = {
   sales: outreachDraft,
 };
 
+/**
+ * PRD N8: every "I don't know yet" becomes a short note with a common
+ * starting point, so not knowing still leads somewhere useful.
+ */
+export function decisionsToMake(p: Profile): NewApproval | null {
+  const open = adaptiveQuestions(p).filter((q) => p.details[q.id] === UNDECIDED);
+  const noTime = p.timeEaters.length === 0;
+  if (!open.length && !noTime) return null;
+  const lines = [
+    "You said you don't know yet. That's a good answer: here is a common starting point for each, to keep or change.",
+    "",
+    ...open.flatMap((q) => [`### ${q.question}`, `A common start: **${q.choices[0]}**. ${q.why}`, "- [ ] Keep it  - [ ] Change to: [your answer]", ""]),
+    ...(noTime
+      ? ["### What takes most of your time?", `For a company that ${PACKS[p.pack].describe}, the floors opened first are the usual ones. Keep a simple time log for one week, then open the floor that matches the biggest block.`, ""]
+      : []),
+  ];
+  return { departmentId: "ceo", title: "Decisions to make this week", reason: "You answered \"I don't know yet\" during setup.", affects: "Only you.", canUndo: true, content: lines.join("\n"), kind: "doc:ceo:decisions" };
+}
+
 /** The plan plus three pieces of work, one per open floor. */
 export function starterWork(p: Profile, floors: DepartmentId[]): NewApproval[] {
   const pieces = floors
     .filter((f) => f !== "board" && f !== "ceo")
     .slice(0, 3)
     .map((f) => (MAKERS[f] ?? (() => genericFirstStep(f)))(p));
-  return [weekPlan(p, floors), ...pieces];
+  const decide = floors.includes("ceo") ? decisionsToMake(p) : null;
+  return [weekPlan(p, floors), ...(decide ? [decide] : []), ...pieces];
 }
 
 /** Everything the Rust core needs to open the company folder. */

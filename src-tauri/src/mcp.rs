@@ -544,6 +544,7 @@ fn run_server_tool(dir: &Path, name: &str, args: &Value) -> Result<String, Strin
                 can_undo: true,
                 source: None,
                 action: None,
+                kind: Some("mcp-draft".into()),
             })?;
             "The draft is on the owner's Approvals desk. It is not used until they approve it.".into()
         }

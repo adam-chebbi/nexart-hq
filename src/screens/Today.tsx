@@ -1,9 +1,11 @@
-import { useState } from "react";
-import { DEPARTMENTS } from "../domain/departments";
+import { useEffect, useState } from "react";
+import { backend } from "../backend";
+import { AWAY_MS, checkinDue, dayStart, milestones, quiet, reportMarkdown, summarize, type Summary } from "../domain/report";
+import { spec } from "../domain/departments";
 import { useStore } from "../store";
 import { doNow, type DoItem } from "../domain/doNow";
 import { t, tn, locale } from "../i18n";
-import { Count, EmptyState, Icon, Progress } from "../design/kit";
+import { Alert, Count, EmptyState, Field, Icon, Progress, toast } from "../design/kit";
 
 function greeting(h: number) {
   if (h < 5) return t("Working late");
@@ -33,6 +35,8 @@ export function TodayScreen() {
         </div>
       </header>
 
+      <WhileAway />
+      <CheckIn />
       <DoNow />
       <FirstSteps />
 
@@ -42,7 +46,7 @@ export function TodayScreen() {
           <ul className="plain">
             {done.map((a) => (
               <li key={a.id}>
-                <Icon name="check" size={14} /> {a.title} <span className="muted">· {t(DEPARTMENTS[a.departmentId].name)}</span>
+                <Icon name="check" size={14} /> {a.title} <span className="muted">· {t(spec(a.departmentId).name)}</span>
               </li>
             ))}
           </ul>
@@ -58,7 +62,145 @@ export function TodayScreen() {
           </button>
         </div>
       </section>
+      <Reports evening={now.getHours() >= 17} />
+      <Milestones />
     </div>
+  );
+}
+
+const SEEN = "nexart-hq:last-seen";
+
+/** The counts in one line, only the ones that are not zero. */
+function SummaryLine({ x }: { x: Summary }) {
+  const parts = [
+    x.drafted && tn(x.drafted, "{n} draft prepared", "{n} drafts prepared"),
+    x.approved && tn(x.approved, "{n} approved", "{n} approved"),
+    x.rejected && tn(x.rejected, "{n} rejected", "{n} rejected"),
+    x.published && tn(x.published, "{n} post published", "{n} posts published"),
+    x.aiCalls && tn(x.aiCalls, "{n} AI request", "{n} AI requests"),
+  ].filter(Boolean);
+  return <p>{parts.join(" · ")}</p>;
+}
+
+/** PRD 15: what happened since the owner last looked. Only real events. */
+function WhileAway() {
+  const { snapshot } = useStore();
+  const [since] = useState<number | null>(() => {
+    try {
+      const v = Number(localStorage.getItem(SEEN));
+      return v > 0 ? v : null;
+    } catch {
+      return null;
+    }
+  });
+  useEffect(() => {
+    const save = () => {
+      try {
+        localStorage.setItem(SEEN, String(Date.now()));
+      } catch {
+        /* not remembered */
+      }
+    };
+    save();
+    window.addEventListener("beforeunload", save);
+    return () => window.removeEventListener("beforeunload", save);
+  }, []);
+  if (!snapshot || since == null || Date.now() - since < AWAY_MS) return null;
+  const x = summarize(snapshot, since);
+  if (quiet(x)) return null;
+  return (
+    <section className="card while-away" aria-label={t("While you were away")}>
+      <h2 className="section-h">{t("While you were away")}</h2>
+      <p className="muted small">{t("Since {when}", { when: new Date(since).toLocaleString(locale(), { weekday: "long", hour: "2-digit", minute: "2-digit" }) })}</p>
+      <SummaryLine x={x} />
+    </section>
+  );
+}
+
+/** PRD 15: an evening report and a weekly report, filed by the CEO floor. */
+function Reports({ evening }: { evening: boolean }) {
+  const { snapshot, addDraft } = useStore();
+  if (!snapshot) return null;
+  const today = summarize(snapshot, dayStart());
+  const file = async (kind: "day" | "week") => {
+    const r = reportMarkdown(snapshot, kind);
+    await addDraft({ departmentId: "ceo", title: r.title, reason: t("You asked for the report. Counted from the activity log, with no AI."), affects: t("Only you."), content: r.content, canUndo: true, kind: `doc:ceo:${kind}-report` });
+    toast(t("The report is on the Approvals desk."), "success");
+  };
+  return (
+    <section className="card brief-col" aria-label={t("Reports")}>
+      <h2 className="section-h">{evening ? t("Evening report") : t("Today so far")}</h2>
+      {quiet(today) ? <p className="muted">{t("A quiet day so far: nothing prepared or decided.")}</p> : <SummaryLine x={today} />}
+      {today.waiting > 0 && <p className="muted small">{tn(today.waiting, "{n} draft waits for tomorrow.", "{n} drafts wait for tomorrow.")}</p>}
+      <div className="brief-actions">
+        <button className="btn btn-small" onClick={() => void file("day")}>
+          {t("File today's report")}
+        </button>
+        <button className="btn btn-ghost btn-small" onClick={() => void file("week")}>
+          {t("File the weekly report")}
+        </button>
+      </div>
+    </section>
+  );
+}
+
+/** PRD 15: real firsts, with the day they happened. */
+function Milestones() {
+  const { snapshot } = useStore();
+  if (!snapshot) return null;
+  const list = milestones(snapshot);
+  return (
+    <section className="card brief-col" aria-label={t("Milestones")}>
+      <h2 className="section-h">{t("Milestones")}</h2>
+      <ol className="plain milestones">
+        {list.map((m) => (
+          <li key={m.id}>
+            <Icon name="success" size={14} /> {t(m.label)} <span className="muted small">· {new Date(m.at).toLocaleDateString(locale(), { day: "numeric", month: "short" })}</span>
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
+
+/** PRD N12: after 7 and 30 days, two questions. Answers go to the CEO floor's memory. */
+function CheckIn() {
+  const { snapshot, apply } = useStore();
+  const [changed, setChanged] = useState("");
+  const [stop, setStop] = useState("");
+  if (!snapshot) return null;
+  const due = checkinDue(snapshot);
+  if (!due || !snapshot.state.departments.some((d) => d.id === "ceo")) return null;
+  const save = async (skip: boolean) => {
+    const lines = [...(snapshot.memory?.ceo ?? [])];
+    if (skip) lines.push(`Check-in day ${due}: skipped.`);
+    else {
+      if (changed.trim()) lines.push(`Check-in day ${due}, what changed: ${changed.trim()}`);
+      if (stop.trim()) lines.push(`Check-in day ${due}, stop doing: ${stop.trim()}`);
+      if (!changed.trim() && !stop.trim()) lines.push(`Check-in day ${due}: nothing to change.`);
+    }
+    if (await apply(() => backend.setMemory("ceo", lines))) toast(t("Thank you. The CEO floor will keep this in mind."), "success");
+  };
+  return (
+    <section className="card checkin" aria-label={t("Check-in")}>
+      <Alert tone="info" title={due === 7 ? t("One week in: a short check-in") : t("One month in: a short check-in")}>
+        {t("Two questions. Your answers go to the CEO floor's memory, which you can edit any time.")}
+      </Alert>
+      <Field label={t("What changed for the company?")}>
+        <textarea rows={2} value={changed} onChange={(e) => setChanged(e.target.value)} />
+      </Field>
+      <Field label={t("What should I stop doing?")}>
+        <textarea rows={2} value={stop} onChange={(e) => setStop(e.target.value)} />
+      </Field>
+      <div className="brief-actions">
+        <button className="btn btn-primary btn-small" onClick={() => void save(false)}>
+          {t("Save")}
+        </button>
+        <button className="btn btn-ghost btn-small" onClick={() => void save(true)}>
+          {t("Not now")}
+        </button>
+      </div>
+    </section>
   );
 }
 

@@ -60,6 +60,9 @@ export function detectPack(sentence: string): PackId {
   return "custom";
 }
 
+/** PRD N8: "I don't know yet" is a good answer; the CEO floor turns it into a decision note. */
+export const UNDECIDED = "Not decided yet";
+
 export interface AdaptiveQuestion {
   id: string;
   question: string;

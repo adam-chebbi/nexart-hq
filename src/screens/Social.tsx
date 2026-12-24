@@ -7,6 +7,7 @@ import { fmtDate, t, tn, locale } from "../i18n";
 import { skillsFor, useStore } from "../store";
 import { openLink } from "../ui/links";
 import { Alert, confirmAction, Pill, Tabs } from "../design/kit";
+import { MediaLibrary, MediaPicker } from "./Media";
 
 // Known messages are translated; others (from providers or the system) are shown as they come.
 const message = (e: unknown) => t(e instanceof Error ? e.message : String(e));
@@ -17,7 +18,7 @@ const blank = (date: string): PostInput => ({ title: "", text: "", variants: {},
 /** Social Desk (PRD 10.9): write once, adapt for each network, approve once. */
 export function SocialScreen() {
   const { snapshot, apply } = useStore();
-  const [tab, setTab] = useState<"calendar" | "accounts">("calendar");
+  const [tab, setTab] = useState<"calendar" | "media" | "accounts">("calendar");
   const [day, setDay] = useState(today());
   const [editing, setEditing] = useState<PostInput | null>(null);
   const [note, setNote] = useState<string | null>(null);
@@ -45,18 +46,21 @@ export function SocialScreen() {
           <h1 className="title page-title">{t("Social Desk")}</h1>
           <p className="muted">{t("Write once, adapt for each network, approve once. Nothing is published without your approval.")}</p>
         </div>
-        <Tabs<"calendar" | "accounts">
+        <Tabs<"calendar" | "media" | "accounts">
           label={t("Social Desk")}
           value={tab}
           onChange={setTab}
           items={[
             { id: "calendar", label: t("Calendar") },
+            { id: "media", label: t("Media") },
             { id: "accounts", label: t("Accounts") },
           ]}
         />
       </header>
 
-      {tab === "accounts" ? (
+      {tab === "media" ? (
+        <MediaLibrary />
+      ) : tab === "accounts" ? (
         <Accounts accounts={accounts} onChange={setAccounts} />
       ) : (
         <>
@@ -239,6 +243,8 @@ function Editor({ initial, saved, accounts, onClose }: { initial: PostInput; sav
         <textarea rows={5} value={post.text} onChange={(e) => set({ text: e.target.value })} placeholder={t("Write it once here. Then adapt it for each network.")} />
       </label>
 
+      <MediaPicker value={post.media ?? []} onChange={(media) => set({ media })} />
+
       <fieldset className="nets">
         <legend className="small">{t("Networks")}</legend>
         {NETWORKS.map((n) => (
@@ -258,6 +264,9 @@ function Editor({ initial, saved, accounts, onClose }: { initial: PostInput; sav
         </button>
       </div>
 
+      {approved && (post.media ?? []).length > 0 && (
+        <p className="muted small">{t("When you publish, attach from the media folder: {files}. Direct publishing sends the text only.", { files: (post.media ?? []).map((m) => m.replace(/^media\//, "")).join(", ") })}</p>
+      )}
       <div className="variants">
         {post.networks.map((id) => {
           const info = networkInfo(id);

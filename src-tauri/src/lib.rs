@@ -1,13 +1,16 @@
 mod ai;
 mod clients;
 mod crypt;
+mod export;
 mod finance;
 mod license;
 mod mail;
 mod mcp;
+mod media;
 mod saver;
 mod skills;
 mod social;
+mod team;
 mod store;
 mod tray;
 mod workspace;
@@ -184,6 +187,50 @@ fn remove_floor(app: AppHandle, state: State<AppState>, id: String) -> Result<Sn
     ws.snapshot()
 }
 
+/// Rename, pause, or change the trust level of a floor (PRD D1, 14.1).
+#[tauri::command]
+fn update_floor(app: AppHandle, state: State<AppState>, id: String, patch: workspace::FloorPatch) -> Result<Snapshot, String> {
+    let _guard = state.lock.lock().map_err(|e| e.to_string())?;
+    let ws = require(&app)?;
+    ws.update_department(&id, patch)?;
+    ws.snapshot()
+}
+
+#[tauri::command]
+fn reorder_floors(app: AppHandle, state: State<AppState>, ids: Vec<String>) -> Result<Snapshot, String> {
+    let _guard = state.lock.lock().map_err(|e| e.to_string())?;
+    let ws = require(&app)?;
+    ws.reorder_departments(&ids)?;
+    ws.snapshot()
+}
+
+/// "Always allow this kind" on the Approvals desk (PRD 14.3).
+#[tauri::command]
+fn allow_kind(app: AppHandle, state: State<AppState>, id: String, kind: String, allow: bool) -> Result<Snapshot, String> {
+    let _guard = state.lock.lock().map_err(|e| e.to_string())?;
+    let ws = require(&app)?;
+    ws.allow_kind(&id, &kind, allow)?;
+    ws.snapshot()
+}
+
+/// Replaces a floor's memory, which the owner can read and correct (PRD 10.3).
+#[tauri::command]
+fn set_memory(app: AppHandle, state: State<AppState>, id: String, lines: Vec<String>) -> Result<Snapshot, String> {
+    let _guard = state.lock.lock().map_err(|e| e.to_string())?;
+    let ws = require(&app)?;
+    ws.set_memory(&id, &lines)?;
+    ws.snapshot()
+}
+
+/// Settings → My company (PRD N11).
+#[tauri::command]
+fn update_company(app: AppHandle, state: State<AppState>, profile: Option<serde_json::Value>, brief: Option<String>) -> Result<Snapshot, String> {
+    let _guard = state.lock.lock().map_err(|e| e.to_string())?;
+    let ws = require(&app)?;
+    ws.update_company(profile, brief)?;
+    ws.snapshot()
+}
+
 // ---------- skills ----------
 
 #[tauri::command]
@@ -294,6 +341,12 @@ async fn ai_chat(
     let key = saver::cache_key(&request.provider, &request.model, &request.system, &request.messages);
     let name = ai::provider(&request.provider).map(|p| p.name).unwrap_or("AI");
     let dept = department_id.as_deref();
+    // PRD A6: a floor set to "no AI" never sends anything out, whatever the interface asks.
+    if let (Some(ws), Some(d)) = (&ws, dept)
+        && ws.floor_without_ai(d)
+    {
+        return Err("This floor keeps its work on this computer: it uses templates, not an AI provider.".into());
+    }
 
     if let Some(ws) = &ws {
         let data = ws.data_dir();
@@ -443,6 +496,7 @@ fn social_save(app: AppHandle, state: State<AppState>, post: social::PostInput) 
             p.networks = post.networks;
             p.date = post.date;
             p.time = post.time;
+            p.media = post.media;
             p.title.clone()
         }
         None => {
@@ -457,6 +511,7 @@ fn social_save(app: AppHandle, state: State<AppState>, post: social::PostInput) 
                 status: social::PostStatus::Draft,
                 published: Default::default(),
                 created_at: workspace::now_ms(),
+                media: post.media,
             });
             title
         }
@@ -983,6 +1038,15 @@ async fn mail_send(app: AppHandle, out: mail::Outgoing) -> Result<(), String> {
     if app.state::<AiState>().stopped.load(Ordering::Relaxed) {
         return Err("Everything is stopped. Resume first.".into());
     }
+    // PRD X6: limits, warm-up and opt-out are checked here, not in the interface.
+    if let Ok(ws) = require(&app) {
+        let events = ws.read_all_events()?;
+        let now = workspace::now_ms();
+        let sent: Vec<u64> = events.iter().filter(|e| e.kind == "mail_sent").map(|e| e.at).collect();
+        let today = sent.iter().filter(|at| now.saturating_sub(**at) < 86_400_000).count();
+        let opted: Vec<String> = ws.load_state()?.leads.iter().filter(|l| l.opted_out).filter_map(|l| l.email.clone()).collect();
+        mail::check_limits(today, sent.first().copied(), now, &out, &opted)?;
+    }
     let (to, subject) = (out.to.clone(), out.subject.clone());
     blocking(move || mail::send(&account, &password, &out)).await?;
     if let Ok(ws) = require(&app) {
@@ -1294,6 +1358,145 @@ fn close_company(app: AppHandle, state: State<AppState>) -> Result<(), String> {
     Ok(())
 }
 
+// ---------- Work and People (PRD 9.2) ----------
+
+fn record_id(prefix: &str) -> String {
+    format!("{prefix}-{}", workspace::now_ms())
+}
+
+#[tauri::command]
+fn task_save(app: AppHandle, state: State<AppState>, mut task: team::Task) -> Result<Snapshot, String> {
+    let _guard = state.lock.lock().map_err(|e| e.to_string())?;
+    team::check_task(&task)?;
+    let ws = require(&app)?;
+    let mut st = ws.load_state()?;
+    if let Some(d) = task.department_id.as_deref()
+        && !st.departments.iter().any(|x| x.id == d)
+    {
+        return Err(format!("There is no {d} floor."));
+    }
+    task.done_at = if task.status == team::TaskStatus::Done { task.done_at.or(Some(workspace::now_ms())) } else { None };
+    let summary = match st.tasks.iter_mut().find(|t| t.id == task.id) {
+        Some(old) => {
+            let moved = old.status != task.status;
+            *old = task.clone();
+            if moved { format!("Task \"{}\" is now {:?}", task.title, task.status).to_lowercase() } else { format!("Task changed: {}", task.title) }
+        }
+        None => {
+            task.id = record_id("task");
+            task.created_at = workspace::now_ms();
+            st.tasks.push(task.clone());
+            format!("New task: {}", task.title)
+        }
+    };
+    ws.save_state(&st)?;
+    ws.append_event("task_changed", task.department_id.as_deref(), &summary)?;
+    ws.snapshot()
+}
+
+#[tauri::command]
+fn task_delete(app: AppHandle, state: State<AppState>, id: String) -> Result<Snapshot, String> {
+    let _guard = state.lock.lock().map_err(|e| e.to_string())?;
+    let ws = require(&app)?;
+    let mut st = ws.load_state()?;
+    let title = st.tasks.iter().find(|t| t.id == id).map(|t| t.title.clone()).ok_or("That task is not there any more.")?;
+    st.tasks.retain(|t| t.id != id);
+    ws.save_state(&st)?;
+    ws.append_event("task_changed", None, &format!("Task removed: {title}"))?;
+    ws.snapshot()
+}
+
+#[tauri::command]
+fn person_save(app: AppHandle, state: State<AppState>, mut person: team::Person) -> Result<Snapshot, String> {
+    let _guard = state.lock.lock().map_err(|e| e.to_string())?;
+    team::check_person(&person)?;
+    let ws = require(&app)?;
+    let mut st = ws.load_state()?;
+    match st.people.iter_mut().find(|p| p.id == person.id) {
+        Some(old) => *old = person.clone(),
+        None => {
+            person.id = record_id("person");
+            person.created_at = workspace::now_ms();
+            st.people.push(person.clone());
+        }
+    }
+    ws.save_state(&st)?;
+    ws.append_event("person_changed", None, &format!("Contact saved: {}", person.name))?;
+    ws.snapshot()
+}
+
+#[tauri::command]
+fn person_delete(app: AppHandle, state: State<AppState>, id: String) -> Result<Snapshot, String> {
+    let _guard = state.lock.lock().map_err(|e| e.to_string())?;
+    let ws = require(&app)?;
+    let mut st = ws.load_state()?;
+    let name = st.people.iter().find(|p| p.id == id).map(|p| p.name.clone()).ok_or("That contact is not there any more.")?;
+    st.people.retain(|p| p.id != id);
+    ws.save_state(&st)?;
+    ws.append_event("person_changed", None, &format!("Contact removed: {name}"))?;
+    ws.snapshot()
+}
+
+// ---------- media library (PRD M5) ----------
+
+#[tauri::command]
+fn media_list(app: AppHandle) -> Result<Vec<media::MediaItem>, String> {
+    Ok(media::list(require(&app)?.root()))
+}
+
+/// Adds files (several sizes of one picture arrive as several files).
+#[tauri::command]
+fn media_add(app: AppHandle, state: State<AppState>, files: Vec<(String, String)>) -> Result<Vec<media::MediaItem>, String> {
+    let _guard = state.lock.lock().map_err(|e| e.to_string())?;
+    let ws = require(&app)?;
+    let mut names = vec![];
+    for (name, data) in &files {
+        names.push(media::add(ws.root(), name, data)?);
+    }
+    ws.append_event("media_added", Some("marketing"), &format!("Added to the media library: {}", names.join(", ")))?;
+    Ok(media::list(ws.root()))
+}
+
+#[tauri::command]
+fn media_caption(app: AppHandle, name: String, text: String) -> Result<Vec<media::MediaItem>, String> {
+    let ws = require(&app)?;
+    media::set_caption(ws.root(), &name, &text)?;
+    Ok(media::list(ws.root()))
+}
+
+#[tauri::command]
+fn media_remove(app: AppHandle, state: State<AppState>, name: String) -> Result<Vec<media::MediaItem>, String> {
+    let _guard = state.lock.lock().map_err(|e| e.to_string())?;
+    let ws = require(&app)?;
+    media::remove(ws.root(), &name)?;
+    ws.append_event("media_removed", Some("marketing"), &format!("Removed from the media library: {name}"))?;
+    Ok(media::list(ws.root()))
+}
+
+/// PRD 14.5: everything as normal files, in a folder next to the company.
+#[tauri::command]
+fn export_everything(app: AppHandle, state: State<AppState>) -> Result<String, String> {
+    let _guard = state.lock.lock().map_err(|e| e.to_string())?;
+    let ws = require(&app)?;
+    let dest = export::export_all(&ws)?;
+    let _ = app.opener().open_path(dest.to_string_lossy(), None::<&str>);
+    Ok(dest.to_string_lossy().into_owned())
+}
+
+/// PRD 14.5: delete everything with one action, after the owner types the folder name.
+#[tauri::command]
+fn delete_everything(app: AppHandle, state: State<AppState>, typed: String) -> Result<(), String> {
+    let _guard = state.lock.lock().map_err(|e| e.to_string())?;
+    let ws = require(&app)?;
+    export::delete_all(&ws, &typed)?;
+    *state.key.lock().map_err(|e| e.to_string())? = None;
+    let pointer = pointer_path(&app)?;
+    if pointer.exists() {
+        fs::remove_file(pointer).map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
 /// Opens the company folder, or a file inside it, with the system's own app.
 #[tauri::command]
 fn reveal(app: AppHandle, relative: Option<String>) -> Result<(), String> {
@@ -1342,6 +1545,21 @@ pub fn run() {
             load_company,
             create_company,
             decide_approval,
+            update_floor,
+            reorder_floors,
+            allow_kind,
+            set_memory,
+            update_company,
+            export_everything,
+            media_list,
+            task_save,
+            task_delete,
+            person_save,
+            person_delete,
+            media_add,
+            media_caption,
+            media_remove,
+            delete_everything,
             close_company,
             reveal,
             add_draft,

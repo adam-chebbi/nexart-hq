@@ -20,6 +20,7 @@ const C = {
   dawn: new THREE.Color("#F3F6F7"),
   sunrise: new THREE.Color("#EC6B2D"),
   done: new THREE.Color("#3FA796"),
+  blocked: new THREE.Color("#D8473F"),
   concrete: new THREE.Color("#C9D1D6"),
   wood: new THREE.Color("#B98B5E"),
   screen: new THREE.Color("#22324A"),
@@ -49,6 +50,8 @@ export interface TowerProps {
   risen?: DepartmentId | null;
   light: boolean;
   reducedMotion: boolean;
+  /** Real milestones reached: one flag each on the roof (PRD 15). */
+  milestones?: number;
   onSelect(id: DepartmentId): void;
   onStepIn(id: DepartmentId): void;
 }
@@ -96,7 +99,7 @@ function Ground({ light }: { light: boolean }) {
   );
 }
 
-function Building({ floors, states, selected, inside, rising, risen = null, reducedMotion, onSelect, onStepIn }: TowerProps) {
+function Building({ floors, states, selected, inside, rising, risen = null, reducedMotion, milestones = 0, onSelect, onStepIn }: TowerProps) {
   const group = useRef<THREE.Group>(null);
   const { camera, gl, invalidate } = useThree();
   const spin = useRef({ target: -0.35, current: -0.35, dragging: false, lastX: 0, moved: 0 });
@@ -209,7 +212,7 @@ function Building({ floors, states, selected, inside, rising, risen = null, redu
           }}
         />
       ))}
-      <Roof level={count} />
+      <Roof level={count} flags={milestones} />
     </group>
   );
 }
@@ -246,7 +249,7 @@ function Floor({ dept, level, state, selected, hovered, riseDelay, born, onHover
 
   const wallColor = selected || hovered ? C.dawn : C.concrete;
   const waiting = state === "waiting";
-  const lit = state !== "resting";
+  const lit = state !== "resting" && state !== "paused";
 
   return (
     <group
@@ -306,7 +309,7 @@ function Floor({ dept, level, state, selected, hovered, riseDelay, born, onHover
 
 /** One desk per agent (T3). The marker above shows the state without reading (T4). */
 function Desk({ state }: { state: AgentState }) {
-  const lampOn = state !== "resting";
+  const lampOn = state !== "resting" && state !== "paused";
   const busy = state === "working";
   return (
     <group position={[-0.8, 0.12, 0.1]}>
@@ -337,7 +340,7 @@ function Desk({ state }: { state: AgentState }) {
       </mesh>
       <mesh position={[0, 0.62, 0.62]} castShadow>
         <capsuleGeometry args={[0.16, 0.3, 4, 10]} />
-        <meshStandardMaterial color={state === "resting" ? "#5A6676" : "#E7ECEF"} roughness={0.6} />
+        <meshStandardMaterial color={state === "resting" || state === "paused" ? "#5A6676" : "#E7ECEF"} roughness={0.6} />
       </mesh>
       <StateMarker state={state} />
     </group>
@@ -345,11 +348,17 @@ function Desk({ state }: { state: AgentState }) {
 }
 
 function StateMarker({ state }: { state: AgentState }) {
-  if (state === "resting" || state === "working") return null;
-  const color = state === "waiting" ? C.sunrise : C.done;
+  if (state === "resting" || state === "working" || state === "paused") return null;
+  const color = state === "waiting" ? C.sunrise : state === "blocked" ? C.blocked : C.done;
   return (
     <group position={[0, 1.18, 0.62]}>
-      {state === "waiting" ? (
+      {state === "blocked" ? (
+        // A red stop light: the floor hit a problem it reports in its office.
+        <mesh>
+          <sphereGeometry args={[0.1, 16, 12]} />
+          <meshStandardMaterial color={color} emissive={color} emissiveIntensity={1} />
+        </mesh>
+      ) : state === "waiting" ? (
         // Raised hand
         <mesh>
           <capsuleGeometry args={[0.06, 0.22, 4, 8]} />
@@ -400,11 +409,31 @@ function Plant({ x, z }: { x: number; z: number }) {
   );
 }
 
-function Roof({ level }: { level: number }) {
+/** The roof carries one small flag per real milestone: the building grows with the company. */
+function Roof({ level, flags }: { level: number; flags: number }) {
+  const y = level * FLOOR_H + 0.16;
+  const n = Math.min(flags, 10);
   return (
-    <mesh position={[0, level * FLOOR_H + 0.08, 0]} castShadow>
-      <boxGeometry args={[W + 0.2, 0.16, D + 0.2]} />
-      <meshStandardMaterial color="#8C97A3" roughness={0.9} />
-    </mesh>
+    <group>
+      <mesh position={[0, level * FLOOR_H + 0.08, 0]} castShadow>
+        <boxGeometry args={[W + 0.2, 0.16, D + 0.2]} />
+        <meshStandardMaterial color="#8C97A3" roughness={0.9} />
+      </mesh>
+      {Array.from({ length: n }, (_, i) => {
+        const x = -W / 2 + 0.4 + (i * (W - 0.8)) / Math.max(1, n - 1 || 1);
+        return (
+          <group key={i} position={[n === 1 ? 0 : x, y, -D / 2 + 0.3]}>
+            <mesh position={[0, 0.35, 0]}>
+              <cylinderGeometry args={[0.02, 0.02, 0.7, 6]} />
+              <meshStandardMaterial color="#C9D1D6" />
+            </mesh>
+            <mesh position={[0.13, 0.6, 0]}>
+              <boxGeometry args={[0.24, 0.15, 0.02]} />
+              <meshStandardMaterial color={C.done} />
+            </mesh>
+          </group>
+        );
+      })}
+    </group>
   );
 }

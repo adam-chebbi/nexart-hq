@@ -33,6 +33,8 @@ import {
   Moon,
   Ellipsis,
   ChevronDown,
+  Pencil,
+  Trash2,
   type LucideIcon,
 } from "lucide-react";
 
@@ -70,6 +72,8 @@ const ICONS = {
   moon: Moon,
   more: Ellipsis,
   down: ChevronDown,
+  edit: Pencil,
+  delete: Trash2,
 } satisfies Record<string, LucideIcon>;
 
 export type IconName = keyof typeof ICONS;

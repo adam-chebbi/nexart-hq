@@ -204,3 +204,150 @@
 .keys {
   margin: 0;
 }
+
+/* Floor states beyond the basics (PRD T4): blocked is red, paused is dim. */
+.simple-floor.blocked {
+  border-inline-start-color: var(--color-error);
+}
+.simple-floor.paused {
+  opacity: 0.7;
+}
+.rail-item.paused .rail-name {
+  color: var(--color-text-muted);
+}
+
+/* Office controls: Give a job, Pause, Correct, Stop (PRD T6). */
+.office-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: var(--space-2) 0;
+}
+.office-correct {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+  margin-block-end: var(--space-3);
+}
+.office-correct .field {
+  width: 100%;
+}
+.office-body > .alert {
+  margin-block-end: var(--space-3);
+}
+.memory-list li {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-1) 0;
+  border-block-end: var(--border-width) solid var(--color-divider);
+}
+.memory-tools {
+  display: flex;
+  flex: none;
+  gap: var(--space-1);
+}
+.memory-edit {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  width: 100%;
+}
+.memory-edit input,
+.memory-edit select {
+  flex: 1;
+  min-width: 0;
+}
+.office-settings {
+  margin: var(--space-4) 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.office-settings[open] > :not(summary) {
+  margin-block-start: var(--space-3);
+}
+.office-settings > summary {
+  cursor: pointer;
+}
+.trust {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.trust-option {
+  display: flex;
+  gap: var(--space-2);
+  align-items: flex-start;
+}
+.trust-option input {
+  margin-block-start: 3px;
+}
+
+/* PRD T5: the folder that travels when one floor hands work to the next. */
+.handoff {
+  position: absolute;
+  bottom: var(--space-6);
+  inset-inline-start: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--radius-full);
+  background: var(--color-surface-raised);
+  border: var(--border-width) solid var(--color-border);
+  box-shadow: var(--shadow-md);
+  font-size: var(--text-sm);
+}
+.handoff-folder {
+  display: inline-flex;
+  color: var(--color-info);
+  animation: handoff-travel 1.6s var(--ease-enter) both;
+}
+.handoff.still .handoff-folder {
+  animation: none;
+}
+@keyframes handoff-travel {
+  from {
+    transform: translateY(-80px) scale(1.3);
+    opacity: 0;
+  }
+  60% {
+    opacity: 1;
+  }
+  to {
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .handoff-folder {
+    animation: none;
+  }
+}
+
+/* PRD N10: the guided visit sits over the building, never covering the rail. */
+.tour {
+  position: absolute;
+  top: var(--space-5);
+  inset-inline-start: var(--space-5);
+  max-width: 360px;
+  padding: var(--space-4);
+  box-shadow: var(--shadow-lg);
+  z-index: 5;
+}
+.tour p {
+  margin: 0 0 var(--space-2);
+}
+.office-body > section,
+.office-body > .office-settings {
+  margin-top: var(--space-5);
+}
+.office-body > section > .section-h + p {
+  margin: 0 0 var(--space-2);
+}

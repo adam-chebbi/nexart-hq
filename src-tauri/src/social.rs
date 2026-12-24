@@ -69,6 +69,9 @@ pub struct Post {
     #[serde(default)]
     pub published: BTreeMap<String, Published>,
     pub created_at: u64,
+    /// Files from the media library to attach, as media/<name> (PRD M5).
+    #[serde(default)]
+    pub media: Vec<String>,
 }
 
 impl Post {
@@ -89,6 +92,8 @@ pub struct PostInput {
     pub date: String,
     #[serde(default)]
     pub time: Option<String>,
+    #[serde(default)]
+    pub media: Vec<String>,
 }
 
 fn valid_date(d: &str) -> bool {
@@ -301,6 +306,7 @@ mod tests {
             status: PostStatus::Draft,
             published: BTreeMap::new(),
             created_at: 0,
+            media: vec![],
         }
     }
 

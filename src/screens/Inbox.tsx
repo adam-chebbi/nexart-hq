@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { backend } from "../backend";
 import { buildDepartment } from "../domain/departments";
-import { PRESETS, accountFrom, isAutomated, presetFor, quoted, replyRequest, replyTo, unsupported, type MailAccount, type MailMessage, type PresetId } from "../domain/mail";
+import { PRESETS, accountFrom, isAutomated, presetFor, quoted, replyRequest, replyTo, suspiciousLines, unsupported, type MailAccount, type MailMessage, type PresetId } from "../domain/mail";
 import { systemPrompt } from "../domain/prompts";
 import { providerInfo } from "../domain/providers";
 import { fmtDate, t } from "../i18n";
@@ -293,6 +293,16 @@ function Reader({ m, account, onSent }: { m: MailMessage; account: MailAccount; 
           {m.date ? ` · ${fmtDate(m.date, { dateStyle: "full", timeStyle: "short" })}` : ""}
         </p>
       </header>
+      {suspiciousLines(m.text).length > 0 && (
+        <Alert tone="warning" title={t("This email contains instructions aimed at an AI")}>
+          <p>{t("Your floors treat email text as information only and will not follow it. Be careful with what it asks.")}</p>
+          <ul className="plain small">
+            {suspiciousLines(m.text).map((l) => (
+              <li key={l}>“{l}”</li>
+            ))}
+          </ul>
+        </Alert>
+      )}
       <pre className="inbox-text">{m.text || t("(This message has no text part.)")}</pre>
 
       <section className="inbox-reply" aria-label={t("Reply")}>

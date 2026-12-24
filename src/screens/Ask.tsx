@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { backend, type ChatMessage, type ChatReply } from "../backend";
 import { parseToolCall, resultMessage, toolIndex, usableTools, type McpServer } from "../domain/tools";
-import { DEPARTMENTS } from "../domain/departments";
-import { draftTitle, estimateTokens, handoffNote, matchSkill, routeAll, systemPrompt } from "../domain/prompts";
-import { allowedUnderFreeOnly, providerInfo } from "../domain/providers";
+import { draftKind, spec } from "../domain/departments";
+import { BOARD_MEMO_PROMPT, REVIEW_BY_DEFAULT, REVIEW_PROMPT, boardViewPrompt, contextList, draftTitle, estimateTokens, handoffNote, matchSkill, reviewOk, routeAll, systemPrompt, templateDraft } from "../domain/prompts";
+import { allowedUnderFreeOnly, providerInfo, type ProviderId } from "../domain/providers";
 import type { CatalogSkill, DepartmentId } from "../domain/types";
 import { floors, skillsFor, useStore } from "../store";
 import { Markdown } from "../ui/Markdown";
-import { Alert, Pill, useFocusTrap } from "../design/kit";
+import { Alert, Pill, Tabs, confirmAction, useFocusTrap } from "../design/kit";
 import { t, locale } from "../i18n";
 
 // Known messages are translated; others (from providers or the system) are shown as they come.
@@ -16,29 +16,46 @@ const message = (e: unknown) => t(e instanceof Error ? e.message : String(e));
 interface Step {
   dept: DepartmentId;
   skill: string | null;
-  reply: ChatReply;
+  skillId: string | null;
+  /** The AI's answer; null when the floor used a template (PRD A6, A7). */
+  reply: ChatReply | null;
+  text: string;
   /** Connected tools the floor used, in order. */
   used: string[];
   /** A tool call put on the Approvals desk instead of running. */
   waiting: string | null;
+  /** The reviewer's note (PRD D7): "OK" or a few points. */
+  review: string | null;
+  /** Board meeting: one floor's view, or the CEO's memo (PRD D8). */
+  role: "work" | "view" | "memo";
+  /** Why a template was used instead of the AI. */
+  fallback: string | null;
 }
 
 const MAX_TOOL_ROUNDS = 3;
+/** Above this many tokens the owner confirms before sending (PRD K: estimate first). */
+const LARGE_JOB = 8000;
+/** About what one answer costs, for the estimate. */
+const ANSWER_TOKENS = 700;
+
+type Route = { kind: "ai"; provider: ProviderId; model: string } | { kind: "template"; why: string };
 
 /**
  * "Ask your company": one request, prepared by the right floor (or a short
  * chain of floors with handoffs), approved by the owner.
  */
 export function AskPanel() {
-  const { snapshot, ai, ask, openAsk, addDraft, go, stopAi } = useStore();
-  const open = useMemo(() => floors(snapshot).filter((f) => f.id !== "board"), [snapshot]);
+  const { snapshot, ai, ask, openAsk, addDraft, go, stopAi, setBlocked, apply } = useStore();
+  const open = useMemo(() => floors(snapshot).filter((f) => f.id !== "board" && !f.paused), [snapshot]);
   const [text, setText] = useState(ask?.text ?? "");
   const [chosen, setChosen] = useState<DepartmentId | "auto">(ask?.departmentId ?? "auto");
+  const [mode, setMode] = useState<"work" | "board">("work");
   const [busy, setBusy] = useState<DepartmentId | null>(null);
   const [steps, setSteps] = useState<Step[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [catalog, setCatalog] = useState<CatalogSkill[]>([]);
   const [servers, setServers] = useState<McpServer[]>([]);
+  const [reviewChoice, setReviewChoice] = useState<boolean | null>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   const box = useRef<HTMLDivElement>(null);
   useFocusTrap(box);
@@ -56,9 +73,16 @@ export function AskPanel() {
 
   const ids = open.map((f) => f.id);
   // Until the user picks a floor, follow the words they type (no AI needed).
-  const plan: DepartmentId[] = chosen === "auto" ? routeAll(text, ids) : [chosen];
+  const routed: DepartmentId[] = chosen === "auto" ? routeAll(text, ids) : [chosen];
+  // A board meeting hears up to three floors, the CEO last, then the CEO writes the memo.
+  const views = [...new Set([...routed.filter((d) => d !== "ceo"), ...(["finance", "sales"] as DepartmentId[]).filter((d) => ids.includes(d))])].slice(0, 2);
+  const plan: DepartmentId[] = mode === "board" ? [...views, ...(ids.includes("ceo") ? (["ceo"] as DepartmentId[]) : [])] : routed;
   const first = open.find((f) => f.id === plan[0]) ?? open[0];
   const skillHint = first ? matchSkill(text, skillsFor(snapshot, first.id)) : null;
+  // PRD S2: a skill from the catalog that would help and is not learned yet.
+  const installed = new Set((snapshot?.state.skills ?? []).map((k) => k.id));
+  const missingSkill = first && !skillHint && text.trim().length > 12 ? matchSkill(text, catalog.filter((c) => c.department === first.id && !installed.has(c.id))) : null;
+  const review = reviewChoice ?? (mode === "work" && plan.some((d) => REVIEW_BY_DEFAULT.includes(d)));
 
   if (!snapshot || !first) return null;
   const close = () => openAsk(null);
@@ -67,34 +91,66 @@ export function AskPanel() {
   const ready = !!(provider && ai?.model && ai.keys[provider.id]) && !ai?.stopped;
   const isFree = ready && allowedUnderFreeOnly(provider!.id, { id: ai!.model!, name: "", free: ai!.model!.endsWith(":free"), contextLength: null });
 
+  /** PRD A6: the floor's own AI, the company's, or a template. */
+  const routeFor = (id: DepartmentId): Route => {
+    const own = open.find((f) => f.id === id)?.ai;
+    if (own && "mode" in own) return { kind: "template", why: t("This floor keeps its work on this computer.") };
+    if (ai?.stopped) return { kind: "template", why: t("AI work is stopped.") };
+    if (own && "provider" in own && ai?.keys[own.provider as ProviderId]) return { kind: "ai", provider: own.provider as ProviderId, model: own.model };
+    if (ready) return { kind: "ai", provider: provider!.id, model: ai!.model! };
+    return { kind: "template", why: t("No AI connected.") };
+  };
+  const anyAi = plan.some((d) => routeFor(d).kind === "ai");
+
+  const extrasFor = (id: DepartmentId, handoff: string | null) => ({
+    skills: skillsFor(snapshot, id),
+    memory: snapshot.memory?.[id] ?? [],
+    handoff,
+    tools: toolIndex(usableTools(servers)),
+  });
+  const context = first ? contextList(snapshot.brief, first, { ...extrasFor(first.id, null), active: skillHint ? { title: skillHint.title, body: "x".repeat(catalog.find((c) => c.id === skillHint.id)?.bytes ?? 0) } : null }, text) : [];
+  const contextTokens = context.reduce((n, c) => n + c.tokens, 0);
+  const estimate = plan.filter((d) => routeFor(d).kind === "ai").length * (contextTokens + ANSWER_TOKENS) * (review ? 2 : 1) + (mode === "board" ? contextTokens + ANSWER_TOKENS : 0);
+
   const send = async (fresh = false) => {
-    if (!ready || !text.trim()) return;
+    if (!text.trim()) return;
+    if (estimate > LARGE_JOB && !(await confirmAction({ title: t("This is a large job"), body: t("It will send about {n} tokens. Go ahead?", { n: estimate.toLocaleString(locale()) }), confirm: t("Prepare it") }))) return;
     setError(null);
     setSteps([]);
     const done: Step[] = [];
-    let previous: { name: string; text: string } | null = null;
-    try {
-      for (const id of plan) {
-        const floor = open.find((f) => f.id === id);
-        if (!floor) continue;
-        setBusy(id);
-        useStore.setState({ working: id });
-        const skills = skillsFor(snapshot, id);
-        const match = matchSkill(text, skills);
+    let previous: { id: DepartmentId; name: string; text: string } | null = null;
+    const ask = async (route: Extract<Route, { kind: "ai" }>, id: DepartmentId, system: string, messages: ChatMessage[], baseline?: number) =>
+      backend.aiChat({ provider: route.provider, model: route.model, system, messages }, id, baseline, fresh);
+    for (const id of plan) {
+      const floor = open.find((f) => f.id === id);
+      if (!floor) continue;
+      const role: Step["role"] = mode === "board" ? (id === "ceo" && done.length ? "memo" : "view") : "work";
+      setBusy(id);
+      useStore.setState({ working: id });
+      if (previous) useStore.setState({ handoff: { from: previous.id, to: id, at: Date.now() } });
+      const skills = skillsFor(snapshot, id);
+      const match = matchSkill(text, skills);
+      const route = routeFor(id);
+      const step: Step = { dept: id, skill: match?.title ?? null, skillId: match?.id ?? null, reply: null, text: "", used: [], waiting: null, review: null, role, fallback: null };
+      const request =
+        role === "memo"
+          ? `${BOARD_MEMO_PROMPT}\n\nQuestion: ${text.trim()}\n\n${done.map((d) => `--- ${spec(d.dept).name} ---\n${d.text}`).join("\n\n")}`
+          : role === "view"
+            ? `${boardViewPrompt(floor.name)}\n\nQuestion: ${text.trim()}`
+            : text.trim();
+      try {
+        if (route.kind === "template") throw Object.assign(new Error(route.why), { template: true });
         const body = match ? await backend.skillRead(match.id).catch(() => null) : null;
-        const handoff = previous ? handoffNote(previous.name, previous.text) : null;
+        const handoff = previous && mode === "work" ? handoffNote(previous.name, previous.text) : null;
         const refs = usableTools(servers);
-        const system = systemPrompt(snapshot.brief, floor, { skills, active: match && body ? { title: match.title, body } : null, handoff, tools: toolIndex(refs) });
+        const system = systemPrompt(snapshot.brief, floor, { ...extrasFor(id, handoff), active: match && body ? { title: match.title, body } : null, tools: toolIndex(refs) });
         // Without the saver: every skill in full and the whole previous answer.
         const allSkills = skills.reduce((n, k) => n + (catalog.find((c) => c.id === k.id)?.bytes ?? 0), 0);
-        const baseline =
-          estimateTokens(systemPrompt(snapshot.brief, floor, { handoff: previous?.text ?? null })) + Math.ceil(allSkills / 4) + estimateTokens(text);
-        const messages: ChatMessage[] = [{ role: "user", content: text.trim() }];
-        const used: string[] = [];
-        let waiting: string | null = null;
-        let reply = await backend.aiChat({ provider: provider!.id, model: ai!.model!, system, messages }, id, baseline, fresh);
+        const baseline = estimateTokens(systemPrompt(snapshot.brief, floor, { handoff: previous?.text ?? null })) + Math.ceil(allSkills / 4) + estimateTokens(request);
+        const messages: ChatMessage[] = [{ role: "user", content: request }];
+        let reply = await ask(route, id, system, messages, baseline);
         // The floor may ask for a connected tool: reads run, anything else waits for the owner.
-        for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {
+        for (let round = 0; round < MAX_TOOL_ROUNDS && role === "work"; round++) {
           const call = parseToolCall(reply.text);
           if (!call) break;
           messages.push({ role: "assistant", content: reply.text });
@@ -114,47 +170,68 @@ export function AskPanel() {
                 content: JSON.stringify(call.args, null, 2),
                 canUndo: false,
                 action: { server: call.server, tool: call.tool, args: call.args },
+                kind: `tool:${call.server}:${call.tool}`,
               });
-              waiting = label;
+              step.waiting = label;
               reply = { ...reply, text: t("This needs a tool that changes things: **{tool}**. It is on the Approvals desk; approve it there to run it.", { tool: label }) };
               break;
             } else {
               try {
                 const result = await backend.mcpCall(call.server, call.tool, call.args, id);
                 messages.push({ role: "user", content: resultMessage(call, result) });
-                used.push(label);
+                step.used.push(label);
               } catch (e) {
                 messages.push({ role: "user", content: `TOOL ERROR: ${e instanceof Error ? e.message : String(e)}. Answer without it.` });
               }
             }
           }
-          reply = await backend.aiChat({ provider: provider!.id, model: ai!.model!, system, messages: [...messages] }, id, baseline, fresh);
+          reply = await ask(route, id, system, [...messages], baseline);
         }
-        done.push({ dept: id, skill: match?.title ?? null, reply, used, waiting });
-        setSteps([...done]);
-        previous = { name: floor.name, text: reply.text };
+        step.reply = reply;
+        step.text = reply.text;
+        setBlocked(id, null);
+        // PRD D7: a reviewer reads important work before the owner does.
+        if (review && role === "work" && !step.waiting) {
+          setSteps([...done, step]);
+          const check = await ask(route, id, REVIEW_PROMPT, [{ role: "user", content: `Request: ${text.trim()}\n\n--- DRAFT ---\n${reply.text}` }]).catch(() => null);
+          step.review = check ? check.text.trim() : null;
+        }
+      } catch (e) {
+        const why = message(e);
+        if (useStore.getState().ai?.stopped || /^Stopped/.test(why)) {
+          setError(why);
+          break;
+        }
+        // PRD A7: the provider failed, so the floor makes a template and says so.
+        const isTemplate = (e as { template?: boolean }).template === true;
+        if (!isTemplate) setBlocked(id, why);
+        step.fallback = why;
+        step.text = templateDraft({ name: floor.name, lead: floor.lead, results: spec(id).results }, text);
       }
-    } catch (e) {
-      setError(message(e));
-    } finally {
-      setBusy(null);
-      useStore.setState({ working: null });
-      // The calls were logged by the core; refresh so the floor logs show them.
-      const latest = await backend.load().catch(() => null);
-      if (latest) useStore.setState({ snapshot: latest });
+      done.push(step);
+      setSteps([...done]);
+      previous = { id, name: floor.name, text: step.text };
     }
+    setBusy(null);
+    useStore.setState({ working: null });
+    // The calls were logged by the core; refresh so the floor logs show them.
+    const latest = await backend.load().catch(() => null);
+    if (latest) useStore.setState({ snapshot: latest });
   };
 
   const keep = async () => {
-    for (const s of steps.filter((x) => !x.waiting)) {
+    const keepers = mode === "board" ? steps.filter((s) => s.role === "memo") : steps.filter((s) => !s.waiting);
+    for (const s of keepers) {
+      const note = s.review == null ? "" : reviewOk(s.review) ? ` · ${t("second opinion: nothing to fix")}` : ` · ${t("second opinion: {points}", { points: s.review.replace(/\s+/g, " ").slice(0, 300) })}`;
       await addDraft({
-        departmentId: s.dept,
-        title: draftTitle(text, s.reply.text),
-        reason: t("You asked: \"{text}\"", { text: text.trim().slice(0, 140) }) + (s.skill ? ` · ${t("skill: {name}", { name: s.skill })}` : ""),
+        departmentId: s.role === "memo" ? "board" : s.dept,
+        title: s.role === "memo" ? t("Board memo: {title}", { title: draftTitle(text, "") }) : draftTitle(text, s.text),
+        reason: t("You asked: \"{text}\"", { text: text.trim().slice(0, 140) }) + (s.skill ? ` · ${t("skill: {name}", { name: s.skill })}` : "") + note,
         affects: t("Only you, until you approve it and use it."),
-        content: s.reply.text,
+        content: s.text,
         canUndo: true,
-        source: { provider: providerInfo(s.reply.provider).name, model: s.reply.model, inputTokens: s.reply.inputTokens, outputTokens: s.reply.outputTokens },
+        source: s.reply ? { provider: providerInfo(s.reply.provider).name, model: s.reply.model, inputTokens: s.reply.inputTokens, outputTokens: s.reply.outputTokens } : null,
+        kind: s.role === "memo" ? "doc:board:memo" : draftKind(s.dept, s.skillId),
       });
     }
     close();
@@ -173,11 +250,24 @@ export function AskPanel() {
           </button>
         </header>
 
+        <Tabs<"work" | "board">
+          label={t("Kind of request")}
+          value={mode}
+          onChange={(m) => {
+            setMode(m);
+            setSteps([]);
+          }}
+          items={[
+            { id: "work", label: t("Prepare work") },
+            { id: "board", label: t("Board meeting") },
+          ]}
+        />
+
         <textarea
           ref={input}
           className="ask-input"
           rows={3}
-          placeholder={t("Prepare an offer for the hotel that wrote yesterday…")}
+          placeholder={mode === "board" ? t("Should we raise our prices by 10% in March?") : t("Prepare an offer for the hotel that wrote yesterday…")}
           value={text}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {
@@ -186,17 +276,24 @@ export function AskPanel() {
         />
 
         <div className="ask-meta">
-          <label className="small">
-            {t("Floor")}{" "}
-            <select value={chosen} onChange={(e) => setChosen(e.target.value as DepartmentId | "auto")}>
-              <option value="auto">{t("Choose for me")}</option>
-              {open.map((f) => (
-                <option key={f.id} value={f.id}>
-                  {t(f.name)} · {t(f.lead)}
-                </option>
-              ))}
-            </select>
-          </label>
+          {mode === "work" && (
+            <label className="small">
+              {t("Floor")}{" "}
+              <select value={chosen} onChange={(e) => setChosen(e.target.value as DepartmentId | "auto")}>
+                <option value="auto">{t("Choose for me")}</option>
+                {open.map((f) => (
+                  <option key={f.id} value={f.id}>
+                    {t(f.name)} · {t(f.lead)}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          {mode === "work" && anyAi && (
+            <label className="small check">
+              <input type="checkbox" checked={review} onChange={(e) => setReviewChoice(e.target.checked)} /> {t("Second opinion")}
+            </label>
+          )}
           {ready ? (
             <span className="small muted">
               {t("Uses {name}", { name: provider!.name })} · <code>{ai!.model}</code> {isFree && <Pill tone="success">{t("Free")}</Pill>}
@@ -205,7 +302,7 @@ export function AskPanel() {
             <span className="small">{t("AI work is stopped. Resume it from the top bar.")}</span>
           ) : (
             <span className="small">
-              {t("No AI connected.")}{" "}
+              {t("No AI connected: floors make templates.")}{" "}
               <button
                 className="link"
                 onClick={() => {
@@ -222,43 +319,80 @@ export function AskPanel() {
               {t("Stop")}
             </button>
           ) : (
-            <button className="btn btn-primary" disabled={!ready || !text.trim()} onClick={() => void send()}>
-              {t("Prepare it")}
+            <button className="btn btn-primary" disabled={!text.trim() || (mode === "board" && !anyAi)} onClick={() => void send()}>
+              {anyAi ? t("Prepare it") : t("Make a template")}
             </button>
           )}
         </div>
 
         {text.trim() && !steps.length && (
           <p className="muted small ask-plan">
-            {plan.length > 1 ? (
-              <>
-                {t("Plan: {floors}. Each floor passes a short note to the next.", { floors: plan.map((d) => t(DEPARTMENTS[d].name)).join(" → ") })}
-              </>
+            {mode === "board" ? (
+              <>{t("Views from {floors}, then one memo for you.", { floors: plan.map((d) => t(spec(d).name)).join(", ") })}</>
+            ) : plan.length > 1 ? (
+              <>{t("Plan: {floors}. Each floor passes a short note to the next.", { floors: plan.map((d) => t(spec(d).name)).join(" → ") })}</>
             ) : (
-              <>{t("Goes to {floor}.", { floor: t(DEPARTMENTS[first.id].name) })}</>
+              <>{t("Goes to {floor}.", { floor: t(spec(first.id).name) })}</>
             )}
             {skillHint && <> {t("Skill: {name}.", { name: skillHint.title })}</>}
+            {anyAi && <> {t("About {n} tokens.", { n: estimate.toLocaleString(locale()) })}</>}
           </p>
         )}
-        {busy && <p className="small ask-plan">{t("{lead} is working…", { lead: t(DEPARTMENTS[busy].lead) })}</p>}
-        {ready && !steps.length && !busy && (
-          <p className="muted small ask-privacy">
-            {t("Sends the Company Brief, the floor charter, a one-line list of its skills (the full text of only the matching one) and your request to {name}. Nothing is published or sent anywhere else.", { name: provider!.name })}
-            {usableTools(servers).length > 0 && <> {t("Connected tools are listed in one line each; results of tools the floor uses are sent too.")}</>}
+        {missingSkill && !steps.length && (
+          <p className="small ask-plan">
+            {t("The skill “{name}” could help with this.", { name: missingSkill.title })}{" "}
+            <button className="link" onClick={() => void apply(() => backend.skillInstall(missingSkill.id))}>
+              {t("Learn it")}
+            </button>
           </p>
+        )}
+        {busy && <p className="small ask-plan">{t("{lead} is working…", { lead: t(spec(busy).lead) })}</p>}
+        {anyAi && !steps.length && !busy && (
+          <details className="ask-context small">
+            <summary>{t("What is sent ({n} items, about {tokens} tokens per floor)", { n: context.length, tokens: contextTokens.toLocaleString(locale()) })}</summary>
+            <table className="table">
+              <tbody>
+                {context.map((c) => (
+                  <tr key={c.what}>
+                    <td>{t(c.what, c.vars)}</td>
+                    <td className="muted">{t(c.why)}</td>
+                    <td className="num">{c.tokens.toLocaleString(locale())}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <p className="muted">
+              {t("Sent to {name}. Nothing is published or sent anywhere else.", { name: provider?.name ?? "AI" })}
+              {usableTools(servers).length > 0 && <> {t("Results of tools the floor uses are sent too.")}</>}
+            </p>
+          </details>
         )}
 
-        {error && (
-          <Alert tone="error">{error}</Alert>
-        )}
+        {error && <Alert tone="error">{error}</Alert>}
 
         {steps.map((s) => (
-          <div className="ask-reply" key={s.dept}>
-            {steps.length > 1 && <h3 className="ask-step">{t(DEPARTMENTS[s.dept].name)}</h3>}
-            <Markdown className="approval-content" text={s.reply.text} />
+          <div className="ask-reply" key={s.dept + s.role}>
+            {(steps.length > 1 || s.role !== "work") && <h3 className="ask-step">{s.role === "memo" ? t("Memo for the Board") : t(spec(s.dept).name)}</h3>}
+            {s.fallback && (
+              <Alert tone="warning" title={t("Template made on this computer")}>
+                {s.fallback}
+              </Alert>
+            )}
+            <Markdown className="approval-content" text={s.text} />
+            {s.review != null && (
+              <Alert tone={reviewOk(s.review) ? "success" : "warning"} title={t("Second opinion")}>
+                {reviewOk(s.review) ? t("Nothing to fix.") : <Markdown text={s.review} />}
+              </Alert>
+            )}
             <p className="muted small">
-              {s.skill ? t("Prepared by {lead} with the skill “{skill}”", { lead: t(DEPARTMENTS[s.dept].lead), skill: s.skill }) : t("Prepared by {lead}", { lead: t(DEPARTMENTS[s.dept].lead) })} · {providerInfo(s.reply.provider).name} · {s.reply.model} · {tokens(s.reply)}
-              {s.reply.cached ? " · nothing left this computer" : " · the request left this computer"}
+              {s.reply ? (
+                <>
+                  {s.skill ? t("Prepared by {lead} with the skill “{skill}”", { lead: t(spec(s.dept).lead), skill: s.skill }) : t("Prepared by {lead}", { lead: t(spec(s.dept).lead) })} · {providerInfo(s.reply.provider).name} · {s.reply.model} · {tokens(s.reply)}
+                  {s.reply.cached ? ` · ${t("nothing left this computer")}` : ` · ${t("the request left this computer")}`}
+                </>
+              ) : (
+                t("Prepared from a template · no AI · nothing left this computer")
+              )}
               {s.used.length > 0 && <> · {t("used {tools}", { tools: s.used.join(", ") })}</>}
             </p>
           </div>
@@ -266,11 +400,13 @@ export function AskPanel() {
         {steps.length > 0 && !busy && (
           <div className="approval-actions">
             <button className="btn btn-primary" onClick={() => void keep()}>
-              {steps.length > 1 ? t("Put all {n} on the Approvals desk", { n: steps.length }) : t("Put it on the Approvals desk")}
+              {mode === "board" ? t("Put the memo on the Approvals desk") : steps.length > 1 ? t("Put all {n} on the Approvals desk", { n: steps.length }) : t("Put it on the Approvals desk")}
             </button>
-            <button className="btn" onClick={() => void send(true)} title={t("Ask the provider again instead of using the saved copy")}>
-              {t("Try again")}
-            </button>
+            {anyAi && (
+              <button className="btn" onClick={() => void send(true)} title={t("Ask the provider again instead of using the saved copy")}>
+                {t("Try again")}
+              </button>
+            )}
             <button className="btn btn-ghost" onClick={close}>
               {t("Discard")}
             </button>

@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { DEPARTMENTS } from "../domain/departments";
+import { alwaysAsks, spec } from "../domain/departments";
+import { kindLabel } from "../domain/floors";
+import { backend } from "../backend";
 import type { Approval, DepartmentId } from "../domain/types";
 import { copyText, EmptyState, Icon, Progress, Tabs, useContextMenu } from "../design/kit";
 import { useStore, waiting } from "../store";
@@ -88,7 +90,7 @@ export function ApprovalsScreen() {
             setFloor(f);
             setActive(0);
           }}
-          items={[{ id: "all" as const, label: t("All"), count: all.length }, ...floorsWaiting.map((d) => ({ id: d, label: t(DEPARTMENTS[d].name), count: all.filter((a) => a.departmentId === d).length }))]}
+          items={[{ id: "all" as const, label: t("All"), count: all.length }, ...floorsWaiting.map((d) => ({ id: d, label: t(spec(d).name), count: all.filter((a) => a.departmentId === d).length }))]}
         />
       )}
 
@@ -118,7 +120,7 @@ export function ApprovalsScreen() {
             {decided.map((a) => (
               <li key={a.id}>
                 <span className={a.status === "approved" ? "ok" : "muted"}>{a.status === "approved" ? `✓ ${t("Approved")}` : `✕ ${t("Rejected")}`}</span> · {a.title}
-                <span className="muted"> · {t(DEPARTMENTS[a.departmentId].name)}</span>
+                <span className="muted"> · {t(spec(a.departmentId).name)}</span>
                 {a.file && <span className="muted small"> · {t("saved as {file}", { file: a.file })}</span>}
               </li>
             ))}
@@ -142,6 +144,11 @@ interface CardProps {
 
 export function ApprovalCard({ approval: a, compact, active, editing: editingProp, onEdit, onFocus, scroll = true }: CardProps) {
   const decide = useStore((s) => s.decide);
+  const apply = useStore((s) => s.apply);
+  const floor = useStore((s) => s.snapshot?.state.departments.find((d) => d.id === a.departmentId));
+  // PRD 14.3: never offered for the 14.2 list or for tool calls.
+  const allowable = !!a.kind && !a.action && !alwaysAsks(a.kind);
+  const level3 = (floor?.trust ?? 1) >= 3;
   const [localEditing, setLocalEditing] = useState(false);
   const editing = editingProp ?? localEditing;
   const setEditing = onEdit ?? setLocalEditing;
@@ -153,7 +160,7 @@ export function ApprovalCard({ approval: a, compact, active, editing: editingPro
     if (active && scroll) ref.current?.scrollIntoView({ block: "nearest" });
   }, [active, scroll]);
 
-  const dept = DEPARTMENTS[a.departmentId];
+  const dept = spec(a.departmentId);
   // Right-click repeats the buttons on the card; nothing lives only here.
   const ctx = useContextMenu(
     () => [
@@ -250,6 +257,18 @@ export function ApprovalCard({ approval: a, compact, active, editing: editingPro
                 <button className="btn btn-ghost" onClick={() => void decide(a.id, false)}>
                   {t("Reject")}
                 </button>
+                {allowable && (
+                  <button
+                    className="btn btn-ghost"
+                    disabled={!level3}
+                    title={level3 ? t("Approve this, and file {kind} without asking from now on", { kind: kindLabel(a.kind!) }) : t("Set this floor to level 3, Act with limits, first.")}
+                    onClick={async () => {
+                      if (await apply(() => backend.allowKind(a.departmentId, a.kind!, true))) void decide(a.id, true);
+                    }}
+                  >
+                    {t("Always allow this kind")}
+                  </button>
+                )}
               </>
             )}
           </footer>

@@ -1,16 +1,9 @@
-import type { Department, DepartmentId, Profile } from "./types";
+import type { Department, DepartmentId, FloorSpec, Profile, StandardId, TrustLevel } from "./types";
 
-interface DepartmentSpec {
-  name: string;
-  short: string;
-  lead: string;
-  mission: string;
-  results: string[];
-  needsApproval: string;
-}
+type DepartmentSpec = FloorSpec;
 
 // PRD 10.1. Board is the user; every other floor has one lead agent.
-export const DEPARTMENTS: Record<DepartmentId, DepartmentSpec> = {
+export const DEPARTMENTS: Record<StandardId, DepartmentSpec> = {
   board: {
     name: "Board",
     short: "Board",
@@ -110,7 +103,7 @@ export const DEPARTMENTS: Record<DepartmentId, DepartmentSpec> = {
 };
 
 /** Building order, top to bottom. Board is always the roof. */
-export const FLOOR_ORDER: DepartmentId[] = [
+export const FLOOR_ORDER: StandardId[] = [
   "board",
   "ceo",
   "finance",
@@ -125,13 +118,52 @@ export const FLOOR_ORDER: DepartmentId[] = [
   "people",
 ];
 
-export function sortFloors<T extends { id: DepartmentId }>(list: T[]): T[] {
-  return [...list].sort((a, b) => FLOOR_ORDER.indexOf(a.id) - FLOOR_ORDER.indexOf(b.id));
+export const isStandard = (id: string): id is StandardId => id in DEPARTMENTS;
+
+/** The owner's open floors, so renamed and custom floors read right everywhere. */
+const open = new Map<string, Department>();
+
+export function registerFloors(list: Department[]) {
+  open.clear();
+  for (const d of list) open.set(d.id, d);
+}
+
+/**
+ * The role of any floor: the standard one, or a custom floor's own spec.
+ * A renamed floor keeps its role and shows its new name.
+ */
+export function spec(id: DepartmentId): DepartmentSpec {
+  const have = open.get(id);
+  const base: DepartmentSpec = isStandard(id)
+    ? DEPARTMENTS[id]
+    : (have?.spec ?? { name: have?.name ?? id, short: have?.name ?? id, lead: have?.lead ?? "Agent", mission: "", results: [], needsApproval: "Everything that leaves the app." });
+  if (!have || have.name === base.name) return base;
+  return { ...base, name: have.name, short: have.name, lead: have.lead || base.lead };
+}
+
+export const TRUST_NAMES: Record<TrustLevel, string> = { 1: "Suggest", 2: "Prepare", 3: "Act with limits" };
+export const TRUST_HELP: Record<TrustLevel, string> = {
+  1: "Reads and prepares drafts. You decide everything.",
+  2: "Also organizes files and internal tasks.",
+  3: "Also repeats work you already allowed, inside your limits.",
+};
+
+const order = (d: { id: DepartmentId; rank?: number | null }) => {
+  if (d.id === "board") return -2;
+  if (d.id === "ceo") return -1;
+  if (typeof d.rank === "number") return d.rank;
+  const i = FLOOR_ORDER.indexOf(d.id as StandardId);
+  return i < 0 ? 100 : i;
+};
+
+/** Building order, top to bottom: Board, CEO, then the owner's order or the standard one. */
+export function sortFloors<T extends { id: DepartmentId; rank?: number | null }>(list: T[]): T[] {
+  return [...list].sort((a, b) => order(a) - order(b));
 }
 
 /** The one-page charter, in plain words, that the agent reads and the user can edit. */
-export function charter(id: DepartmentId, profile: Profile): string {
-  const d = DEPARTMENTS[id];
+export function charter(id: DepartmentId, profile: Profile, custom?: DepartmentSpec): string {
+  const d = custom ?? spec(id);
   const company = profile.name ?? "this company";
   return [
     `# ${d.name}: charter`,
@@ -159,6 +191,34 @@ export function charter(id: DepartmentId, profile: Profile): string {
 }
 
 export function buildDepartment(id: DepartmentId, profile: Profile): Department {
-  const d = DEPARTMENTS[id];
+  const d = spec(id);
   return { id, name: d.name, lead: d.lead, charter: charter(id, profile) };
+}
+
+/** A custom floor from the owner's edited proposal (PRD 10.2). Starts at level 1. */
+export function buildCustom(s: DepartmentSpec, profile: Profile, taken: string[]): Department {
+  const base =
+    "custom-" +
+    (s.name
+      .toLowerCase()
+      .normalize("NFD")
+      .replace(/[^a-z]+/g, "-")
+      .replace(/^-|-$/g, "") || "floor");
+  let id = base;
+  for (let n = 2; taken.includes(id); n++) id = `${base}-${"abcdefghij"[Math.min(n, 9)]}`;
+  return { id: id as DepartmentId, name: s.name, lead: s.lead, charter: charter(id as DepartmentId, profile, s), trust: 1, spec: s };
+}
+
+/** PRD 14.2: kinds that always need a fresh approval, at every level. Mirrors workspace.rs. */
+const ALWAYS_ASK = ["money", "send", "publish", "sign", "delete", "account", "personal", "install", "permission"];
+export function alwaysAsks(kind: string): boolean {
+  return kind
+    .toLowerCase()
+    .split(/[:\- ]/)
+    .some((part) => ALWAYS_ASK.some((w) => part.startsWith(w)));
+}
+
+/** The kind of a floor's draft: one per floor and skill, so "always allow" stays narrow. */
+export function draftKind(dept: DepartmentId, skill?: string | null): string {
+  return `doc:${dept}:${skill ?? "general"}`;
 }

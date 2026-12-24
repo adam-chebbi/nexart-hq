@@ -10,11 +10,12 @@ import { getPrefs, notify, setPrefs, type CompanionPrefs } from "../ui/companion
 import { getAutoUpdate, setAutoUpdate } from "../ui/UpdatePopup";
 import { t, locale, fmtDate } from "../i18n";
 import { Alert, confirmAction, Field, Pill, Tabs } from "../design/kit";
+import { MyCompany, YourData } from "./MyCompany";
 
 /** Anything you can use without paying shows in the success tone; paid stays neutral. */
 const costTone = (c: string) => (c === "paid" ? "neutral" : "success");
 
-type SettingsTab = "ai" | "plan" | "general" | "security" | "about";
+type SettingsTab = "ai" | "company" | "plan" | "general" | "security" | "about";
 
 // Known messages are translated; others (from providers or the system) are shown as they come.
 const message = (e: unknown) => t(e instanceof Error ? e.message : String(e));
@@ -43,6 +44,7 @@ export function SettingsScreen() {
         onChange={setTab}
         items={[
           { id: "ai" as SettingsTab, label: t("AI") },
+          { id: "company" as SettingsTab, label: t("My company") },
           { id: "plan" as SettingsTab, label: t("Plan") },
           { id: "general" as SettingsTab, label: t("Language and notifications") },
           { id: "security" as SettingsTab, label: t("Security and backups") },
@@ -111,8 +113,10 @@ export function SettingsScreen() {
         <>
           <Security />
           <Backups />
+          <YourData />
         </>
       )}
+      {tab === "company" && <MyCompany />}
       {tab === "about" && (
         <>
           <Updates />

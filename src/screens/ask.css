@@ -51,3 +51,18 @@
 .source {
   margin: var(--space-3) 0 0;
 }
+.ask-context summary {
+  cursor: pointer;
+  color: var(--color-text-secondary);
+}
+.ask-context table {
+  margin: var(--space-2) 0;
+}
+.ask-context p {
+  margin: 0;
+}
+.ask-meta .check {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
