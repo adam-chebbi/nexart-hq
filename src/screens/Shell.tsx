@@ -14,6 +14,8 @@ import { ErrorBoundary } from "../ui/ErrorBoundary";
 import { SocialScreen } from "./Social";
 import { ClientsScreen } from "./Clients";
 import { NAV } from "./nav";
+import { QuickAiSetup } from "./QuickAiSetup";
+import { useCompanion } from "../ui/companion";
 import { t, tn } from "../i18n";
 import { FilesScreen } from "./Files";
 import { TodayScreen } from "./Today";
@@ -22,7 +24,8 @@ import "./shell.css";
 
 
 export function Shell() {
-  const { snapshot, screen, go, error, clearError, ask, ai, stopAi } = useStore();
+  const { snapshot, screen, go, error, clearError, ask, ai, stopAi, aiSetup } = useStore();
+  useCompanion();
   const [palette, setPalette] = useState(false);
   const pending = waiting(snapshot).length;
 
@@ -73,7 +76,7 @@ export function Shell() {
           ) : (
             <p className="muted small">
               {t("No AI connected. Agents use templates.")}{" "}
-              <button className="link" onClick={() => go("settings")}>
+              <button className="link" onClick={() => useStore.getState().openAiSetup(true)}>
                 {t("Connect one")}
               </button>
             </p>
@@ -107,6 +110,7 @@ export function Shell() {
       )}
       {palette && <CommandPalette onClose={() => setPalette(false)} />}
       {ask && <AskPanel />}
+      {aiSetup && <QuickAiSetup />}
     </div>
   );
 }

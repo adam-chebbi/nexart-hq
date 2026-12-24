@@ -61,6 +61,9 @@ interface Store {
   /** The open company is encrypted and waits for its password (PRD X9). */
   locked: string | null;
   unlock(password: string, remember: boolean): Promise<boolean>;
+  /** The two-minute free AI setup dialog is open. */
+  aiSetup: boolean;
+  openAiSetup(open: boolean): void;
 }
 
 const SIMPLE_KEY = "nexart-hq:simple-view";
@@ -98,6 +101,8 @@ export const useStore = create<Store>((set, get) => ({
   risen: null,
   lang: getLang(),
   locked: null,
+  aiSetup: false,
+  openAiSetup: (open) => set({ aiSetup: open }),
 
   setLang(lang) {
     applyLang(lang);

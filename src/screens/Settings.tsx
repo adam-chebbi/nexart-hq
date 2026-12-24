@@ -6,8 +6,10 @@ import type { LockStatus, UpdateInfo } from "../domain/types";
 import { Markdown } from "../ui/Markdown";
 import { openLink } from "../ui/links";
 import "./settings.css";
+import { report } from "../ui/report";
+import { getPrefs, notify, setPrefs, type CompanionPrefs } from "../ui/companion";
 import { getAutoUpdate, setAutoUpdate } from "../ui/UpdatePopup";
-import { t } from "../i18n";
+import { t, locale } from "../i18n";
 
 // Known messages are translated; others (from providers or the system) are shown as they come.
 const message = (e: unknown) => t(e instanceof Error ? e.message : String(e));
@@ -37,7 +39,12 @@ export function SettingsScreen() {
               <strong>{active.name}</strong> · <code>{ai.model}</code> <CostBadge provider={active.id} model={ai.model} />
             </p>
           ) : (
-            <p className="ai-active-line muted">{t("No AI yet. Agents use templates until you connect a provider below.")}</p>
+            <>
+              <p className="ai-active-line muted">{t("No AI yet. Agents use templates until you connect a provider below.")}</p>
+              <button className="btn btn-primary btn-small" onClick={() => useStore.getState().openAiSetup(true)}>
+                {t("Get a free AI key in 2 minutes")}
+              </button>
+            </>
           )}
           <p className="muted small">{t("When an agent uses AI, the Company Brief, the floor's charter and your request are sent to that provider. Each draft shows where it was made.")}</p>
         </div>
@@ -74,6 +81,7 @@ export function SettingsScreen() {
       <Language />
       <Security />
       <Backups />
+      <Companion />
       <Updates />
       <About />
     </div>
@@ -89,7 +97,7 @@ function Backups() {
     backend.backups().then(setDays, () => setDays([]));
   }, []);
   if (backend.kind !== "desktop") return null;
-  const label = (d: number) => new Date(d * 864e5).toLocaleDateString(undefined, { dateStyle: "full" });
+  const label = (d: number) => new Date(d * 864e5).toLocaleDateString(locale(), { dateStyle: "full" });
   return (
     <section className="card settings-block">
       <h2 className="section-h">{t("Backups")}</h2>
@@ -137,9 +145,17 @@ function About() {
       <p className="small">
         {t("Version {v}. Your company lives in plain files on this computer. Keys stay in the system vault. Nothing is sent anywhere except the AI requests you make, to the provider you chose.", { v: __APP_VERSION__ })}
       </p>
-      <button className="btn btn-small" onClick={() => setShow((s) => !s)}>
-        {show ? t("Hide open-source parts") : t("Show open-source parts")}
-      </button>
+      <div className="update-actions" style={{ justifyContent: "flex-start" }}>
+        <button className="btn btn-small" onClick={() => setShow((s) => !s)}>
+          {show ? t("Hide open-source parts") : t("Show open-source parts")}
+        </button>
+        <button className="btn btn-small" onClick={() => report("idea", t("Feedback"))}>
+          {t("Send feedback")}
+        </button>
+        <button className="btn btn-small" onClick={() => report("bug", t("Something does not work"))}>
+          {t("Report a problem")}
+        </button>
+      </div>
       {show && list && (
         <div className="oss">
           <p className="muted small">
@@ -476,6 +492,45 @@ function Security() {
         </form>
       )}
       {note && <p className="small">{note}</p>}
+    </section>
+  );
+}
+
+/** STRATEGY §2.7: the morning brief and the tray. */
+function Companion() {
+  const [prefs, set] = useState(getPrefs);
+  const [note, setNote] = useState<string | null>(null);
+  if (backend.kind !== "desktop") return null;
+  const change = (patch: Partial<CompanionPrefs>) => {
+    const next = { ...prefs, ...patch };
+    set(next);
+    setPrefs(next);
+  };
+  return (
+    <section className="card settings-block">
+      <h2 className="section-h">{t("Notifications")}</h2>
+      <label className="check">
+        <input type="checkbox" checked={prefs.brief} onChange={(e) => change({ brief: e.target.checked })} />
+        <span>{t("Morning brief: one notification a day with what needs you")}</span>
+      </label>
+      <div className="budget-row">
+        <label className="small" htmlFor="brief-time">
+          {t("At")}
+        </label>
+        <input id="brief-time" type="time" value={prefs.time} disabled={!prefs.brief} onChange={(e) => change({ time: e.target.value || "08:30" })} />
+        <button className="btn btn-small" onClick={() => void notify(t("Nexart HQ"), t("Notifications work. You will get one brief a day, no more.")).then((ok) => setNote(ok ? null : t("Notifications are blocked. Allow them for Nexart HQ in your system settings.")))}>
+          {t("Send a test")}
+        </button>
+      </div>
+      <label className="check">
+        <input type="checkbox" checked={prefs.keepInTray} onChange={(e) => change({ keepInTray: e.target.checked })} />
+        <span>
+          {t("Keep running in the tray when the window is closed")}
+          <br />
+          <span className="muted small">{t("So the brief can arrive. Quit from the tray icon to close the app completely.")}</span>
+        </span>
+      </label>
+      {note && <p className="small error">{note}</p>}
     </section>
   );
 }

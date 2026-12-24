@@ -4,7 +4,7 @@ import { DEPARTMENTS } from "../domain/departments";
 import type { DepartmentId, UsageSummary } from "../domain/types";
 import { useStore } from "../store";
 import "./skills.css";
-import { t } from "../i18n";
+import { t, locale } from "../i18n";
 
 export const LEVELS: { id: SaverLevel; name: string; text: string }[] = [
   { id: "maximum", name: "Maximum saving", text: "Last 3 messages, answers up to about 2,000 tokens." },
@@ -12,7 +12,7 @@ export const LEVELS: { id: SaverLevel; name: string; text: string }[] = [
   { id: "quality", name: "Best quality", text: "Long memory, long answers. Uses the most tokens." },
 ];
 
-const fmt = (n: number) => n.toLocaleString();
+const fmt = (n: number) => n.toLocaleString(locale());
 
 /** Token use and the Token Saver (PRD 13.4, K1–K4). */
 export function UsageScreen() {

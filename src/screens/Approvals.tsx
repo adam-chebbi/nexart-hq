@@ -3,7 +3,7 @@ import { DEPARTMENTS } from "../domain/departments";
 import type { Approval } from "../domain/types";
 import { useStore, waiting } from "../store";
 import { Markdown } from "../ui/Markdown";
-import { t } from "../i18n";
+import { t, locale } from "../i18n";
 
 export function ApprovalsScreen() {
   const { snapshot, decide, go } = useStore();
@@ -127,7 +127,7 @@ export function ApprovalCard({ approval: a, compact, active, editing: editingPro
         <>
           <p className={`source small ${a.source ? "" : "muted"}`}>
             {a.source
-              ? t("Prepared with AI: {provider} · {model}{tokens} · the request left this computer", { provider: a.source.provider, model: a.source.model, tokens: a.source.inputTokens != null && a.source.outputTokens != null ? ` · ${t("{n} tokens", { n: (a.source.inputTokens + a.source.outputTokens).toLocaleString() })}` : "" })
+              ? t("Prepared with AI: {provider} · {model}{tokens} · the request left this computer", { provider: a.source.provider, model: a.source.model, tokens: a.source.inputTokens != null && a.source.outputTokens != null ? ` · ${t("{n} tokens", { n: (a.source.inputTokens + a.source.outputTokens).toLocaleString(locale()) })}` : "" })
               : t("Prepared from a template · no AI · nothing left this computer")}
           </p>
           <dl className="facts">

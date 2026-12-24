@@ -6,7 +6,7 @@ import { allowedUnderFreeOnly, providerInfo } from "../domain/providers";
 import type { CatalogSkill, DepartmentId } from "../domain/types";
 import { floors, skillsFor, useStore } from "../store";
 import { Markdown } from "../ui/Markdown";
-import { t } from "../i18n";
+import { t, locale } from "../i18n";
 
 // Known messages are translated; others (from providers or the system) are shown as they come.
 const message = (e: unknown) => t(e instanceof Error ? e.message : String(e));
@@ -113,7 +113,7 @@ export function AskPanel() {
   };
 
   const tokens = (r: ChatReply) =>
-    r.cached ? "saved copy, 0 tokens" : r.inputTokens != null && r.outputTokens != null ? `${(r.inputTokens + r.outputTokens).toLocaleString()} tokens` : "tokens not reported";
+    r.cached ? t("saved copy, 0 tokens") : r.inputTokens != null && r.outputTokens != null ? t("{n} tokens", { n: (r.inputTokens + r.outputTokens).toLocaleString(locale()) }) : t("tokens not reported");
 
   return (
     <div className="palette-backdrop" onMouseDown={close}>

@@ -1,6 +1,7 @@
+import { useState } from "react";
 import { DEPARTMENTS } from "../domain/departments";
 import { useStore, waiting } from "../store";
-import { t } from "../i18n";
+import { t, locale } from "../i18n";
 
 function greeting(h: number) {
   if (h < 5) return t("Working late");
@@ -25,12 +26,14 @@ export function TodayScreen() {
     <div className="page">
       <header className="page-head">
         <div>
-          <p className="muted">{now.toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" })}</p>
+          <p className="muted">{now.toLocaleDateString(locale(), { weekday: "long", day: "numeric", month: "long" })}</p>
           <h1 className="title page-title">
             {t("{greeting}. Here is {name} today.", { greeting: greeting(now.getHours()), name })}
           </h1>
         </div>
       </header>
+
+      <FirstSteps />
 
       <div className="brief">
         <section className="card brief-col">
@@ -93,5 +96,64 @@ export function TodayScreen() {
         </section>
       </div>
     </div>
+  );
+}
+
+const STEPS_HIDDEN = "nexart-hq:first-steps-hidden";
+
+/** STRATEGY §3.1: progress you can see, gone once it is done. */
+function FirstSteps() {
+  const { snapshot, ai, go, openAiSetup, openAsk } = useStore();
+  const [hidden, setHidden] = useState(() => {
+    try {
+      return localStorage.getItem(STEPS_HIDDEN) === "1";
+    } catch {
+      return false;
+    }
+  });
+  if (!snapshot || hidden) return null;
+  const state = snapshot.state;
+  const steps: { done: boolean; label: string; action?: { label: string; run(): void } }[] = [
+    { done: true, label: t("Company Brief written") },
+    { done: !!(ai?.provider && ai.keys[ai.provider]), label: t("Connect a free AI key"), action: { label: t("2 minutes"), run: () => openAiSetup(true) } },
+    { done: state.approvals.some((a) => a.status === "approved"), label: t("Approve your first piece of work"), action: { label: t("Open the desk"), run: () => go("approvals") } },
+    { done: (state.posts ?? []).length > 0, label: t("Plan your first post"), action: { label: t("Social Desk"), run: () => go("social") } },
+    { done: (state.leads ?? []).length > 0, label: t("Save a first potential client"), action: { label: t("Find clients"), run: () => go("clients") } },
+    { done: state.approvals.some((a) => a.source), label: t("Ask your company for something"), action: { label: t("Ask"), run: () => openAsk({ text: "", departmentId: null }) } },
+  ];
+  const left = steps.filter((s) => !s.done).length;
+  if (left === 0) return null;
+  const hide = () => {
+    setHidden(true);
+    try {
+      localStorage.setItem(STEPS_HIDDEN, "1");
+    } catch {
+      /* shown again next time */
+    }
+  };
+  return (
+    <section className="card first-steps" aria-label={t("First steps")}>
+      <header className="first-steps-head">
+        <h2 className="section-h">{t("First steps · {done} of {all}", { done: steps.length - left, all: steps.length })}</h2>
+        <button className="btn btn-ghost btn-small" onClick={hide}>
+          {t("Hide")}
+        </button>
+      </header>
+      <div className="first-steps-bar" aria-hidden>
+        <span style={{ width: `${((steps.length - left) / steps.length) * 100}%` }} />
+      </div>
+      <ul className="plain first-steps-list">
+        {steps.map((s) => (
+          <li key={s.label} className={s.done ? "done" : ""}>
+            <span aria-hidden>{s.done ? "✓" : "○"}</span> {s.label}
+            {!s.done && s.action && (
+              <button className="link small" onClick={s.action.run}>
+                {s.action.label}
+              </button>
+            )}
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }

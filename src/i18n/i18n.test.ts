@@ -9,6 +9,7 @@ import { DEPARTMENTS } from "../domain/departments";
 import { ADAPTIVE, PACKS, STAGES, TEAMS, TIME_EATERS, adaptiveQuestions, emptyProfile } from "../domain/onboarding";
 import { LEVELS } from "../screens/Usage";
 import { NAV } from "../screens/nav";
+import { CHOICES } from "../screens/QuickAiSetup";
 import { COST_LABEL, PROVIDERS } from "../domain/providers";
 import { fr } from "./fr";
 
@@ -47,6 +48,7 @@ export function keys(): string[] {
   for (const c of Object.values(COST_LABEL)) found.add(c);
   for (const p of PROVIDERS) [p.name, p.blurb, p.keyHint, p.note].forEach((x) => x && found.add(x));
   found.add("This works in the desktop app.");
+  for (const c of CHOICES) [c.free, ...c.steps].forEach((x) => found.add(x));
   return [...found].sort();
 }
 

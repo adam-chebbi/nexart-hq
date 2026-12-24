@@ -5,7 +5,7 @@ import type { Department, DepartmentId } from "../domain/types";
 import { agentState, approvalsFor, floors as floorsOf, skillsFor, useStore, waiting, type AgentState } from "../store";
 import { useTheme } from "../ui/brand";
 import { ApprovalCard } from "./Approvals";
-import { t, tn } from "../i18n";
+import { t, tn, locale } from "../i18n";
 
 // The 3D scene is the heaviest part of the app; load it only when shown (PRD 17.1).
 const TowerScene = lazy(() => import("../tower/TowerScene").then((m) => ({ default: m.TowerScene })));
@@ -281,7 +281,7 @@ function Office({ dept, state, onClose }: { dept: Department; state: AgentState;
           <ul className="plain small muted">
             {log.map((e) => (
               <li key={e.id}>
-                {new Date(e.at).toLocaleString(undefined, { dateStyle: "short", timeStyle: "short" })} · {e.summary}
+                {new Date(e.at).toLocaleString(locale(), { dateStyle: "short", timeStyle: "short" })} · {e.summary}
               </li>
             ))}
           </ul>

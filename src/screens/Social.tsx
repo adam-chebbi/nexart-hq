@@ -3,7 +3,7 @@ import { backend } from "../backend";
 import { systemPrompt } from "../domain/prompts";
 import { NETWORKS, adapt, isoDay, length, networkInfo, parseAdapted, shiftDay, textFor, weekOf } from "../domain/social";
 import type { NetworkId, Post, PostInput } from "../domain/types";
-import { fmtDate, t, tn } from "../i18n";
+import { fmtDate, t, tn, locale } from "../i18n";
 import { skillsFor, useStore } from "../store";
 import { openLink } from "../ui/links";
 import "./social.css";
@@ -268,7 +268,7 @@ function Editor({ initial, saved, accounts, onClose }: { initial: PostInput; sav
               <div className="variant-head">
                 <strong>{info.name}</strong>
                 <span className={`small ${n > info.limit ? "over" : "muted"}`}>
-                  {n.toLocaleString()} / {info.limit.toLocaleString()}
+                  {n.toLocaleString(locale())} / {info.limit.toLocaleString(locale())}
                 </span>
               </div>
               <textarea rows={3} value={text} placeholder={t("Same as the post")} onChange={(e) => set({ variants: { ...post.variants, [id]: e.target.value } })} />

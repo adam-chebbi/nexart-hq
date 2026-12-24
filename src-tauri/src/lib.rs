@@ -5,6 +5,7 @@ mod saver;
 mod skills;
 mod social;
 mod store;
+mod tray;
 mod workspace;
 
 use std::fs;
@@ -843,7 +844,21 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_notification::init())
         .manage(AppState { lock: Mutex::new(()), key: Mutex::new(None) })
+        .manage(tray::TrayState::new())
+        .setup(|app| {
+            tray::build(app.handle())?;
+            Ok(())
+        })
+        .on_window_event(|window, event| {
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event
+                && window.app_handle().state::<tray::TrayState>().keep.load(Ordering::Relaxed)
+            {
+                api.prevent_close();
+                let _ = window.hide();
+            }
+        })
         .manage(AiState::new())
         .invoke_handler(tauri::generate_handler![
             load_company,
@@ -894,8 +909,16 @@ pub fn run() {
             clients_search,
             clients_save,
             clients_update,
-            clients_opt_out
+            clients_opt_out,
+            tray::tray_set
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running Nexart HQ");
+        .build(tauri::generate_context!())
+        .expect("error while starting Nexart HQ")
+        .run(|_app, _event| {
+            // macOS: clicking the Dock icon brings the hidden window back.
+            #[cfg(target_os = "macos")]
+            if let tauri::RunEvent::Reopen { .. } = _event {
+                tray::show(_app);
+            }
+        });
 }
