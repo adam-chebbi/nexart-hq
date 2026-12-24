@@ -8,6 +8,7 @@ import { listen } from "@tauri-apps/api/event";
 import { backend } from "../backend";
 import { t, tn } from "../i18n";
 import { useStore, waiting } from "../store";
+import { warnings } from "../domain/finance";
 
 export interface CompanionPrefs {
   brief: boolean;
@@ -78,10 +79,16 @@ export function useCompanion() {
       const snapshot = useStore.getState().snapshot;
       if (!snapshot || !briefDue(getPrefs(), new Date(), last)) return;
       const n = waiting(snapshot).length;
+      const heads = warnings(snapshot).length;
       const name = snapshot.state.profile.name || t("My Company");
       void notify(
         t("Here is {name} today.", { name }),
-        n ? tn(n, "{n} thing needs you. Open the Approvals desk to clear it in two minutes.", "{n} things need you. Open the Approvals desk to clear them in two minutes.") : t("The desk is clear. Ask your company for the next step."),
+        [
+          n ? tn(n, "{n} thing needs you. Open the Approvals desk to clear it in two minutes.", "{n} things need you. Open the Approvals desk to clear them in two minutes.") : t("The desk is clear. Ask your company for the next step."),
+          heads ? tn(heads, "{n} heads-up on Today (a late invoice, a silent client or a missed post).", "{n} heads-ups on Today (late invoices, silent clients or missed posts).") : "",
+        ]
+          .filter(Boolean)
+          .join(" "),
       ).then((sent) => {
         if (!sent) return;
         try {

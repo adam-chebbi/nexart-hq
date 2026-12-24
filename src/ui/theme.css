@@ -400,3 +400,12 @@ kbd {
 .first-steps-list li.done {
   color: var(--muted);
 }
+
+.heads-up {
+  padding: 12px 18px;
+  margin-bottom: 16px;
+  border-left: 3px solid var(--sunrise);
+}
+.heads-up li {
+  margin: 4px 0;
+}

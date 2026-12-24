@@ -96,6 +96,12 @@ pub struct State {
     /// Potential clients found in open data (PRD 10.6).
     #[serde(default)]
     pub leads: Vec<crate::clients::Lead>,
+    /// Invoices and quotes (STRATEGY §4.1).
+    #[serde(default)]
+    pub docs: Vec<crate::finance::Doc>,
+    /// The company's details printed on its documents.
+    #[serde(default)]
+    pub billing: Option<crate::finance::Billing>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -313,7 +319,7 @@ impl Workspace {
             ws.append_event("approval_requested", Some(&a.department_id), &format!("{} is ready to check", a.title))?;
         }
 
-        ws.save_state(&State { profile: input.profile, departments: input.departments, approvals, skills: vec![], posts: vec![], leads: vec![] })?;
+        ws.save_state(&State { profile: input.profile, departments: input.departments, approvals, skills: vec![], posts: vec![], leads: vec![], docs: vec![], billing: None })?;
         Ok(ws)
     }
 

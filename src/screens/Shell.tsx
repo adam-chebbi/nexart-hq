@@ -13,6 +13,7 @@ import { UsageScreen } from "./Usage";
 import { ErrorBoundary } from "../ui/ErrorBoundary";
 import { SocialScreen } from "./Social";
 import { ClientsScreen } from "./Clients";
+import { MoneyScreen } from "./Money";
 import { NAV } from "./nav";
 import { QuickAiSetup } from "./QuickAiSetup";
 import { useCompanion } from "../ui/companion";
@@ -91,6 +92,7 @@ export function Shell() {
           {screen === "approvals" && <ApprovalsScreen />}
           {screen === "social" && <SocialScreen />}
           {screen === "clients" && <ClientsScreen />}
+          {screen === "money" && <MoneyScreen />}
           {screen === "skills" && <SkillsScreen />}
           {screen === "usage" && <UsageScreen />}
           {screen === "files" && <FilesScreen />}

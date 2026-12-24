@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { DEPARTMENTS } from "../domain/departments";
 import { useStore, waiting } from "../store";
+import { warnings } from "../domain/finance";
 import { t, locale } from "../i18n";
 
 function greeting(h: number) {
@@ -34,6 +35,7 @@ export function TodayScreen() {
       </header>
 
       <FirstSteps />
+      <HeadsUp />
 
       <div className="brief">
         <section className="card brief-col">
@@ -151,6 +153,29 @@ function FirstSteps() {
                 {s.action.label}
               </button>
             )}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/** STRATEGY §4.1: real signals from local data, never invented. */
+function HeadsUp() {
+  const { snapshot, go } = useStore();
+  if (!snapshot) return null;
+  const list = warnings(snapshot);
+  if (!list.length) return null;
+  return (
+    <section className="card heads-up" aria-label={t("Heads-up")}>
+      <h2 className="section-h">{t("Heads-up")}</h2>
+      <ul className="plain">
+        {list.slice(0, 6).map((w) => (
+          <li key={w.id}>
+            <span aria-hidden>⚑</span> {t(w.text, w.vars)}{" "}
+            <button className="link small" onClick={() => go(w.screen)}>
+              {t("Open")}
+            </button>
           </li>
         ))}
       </ul>

@@ -5,8 +5,12 @@
 
 import { invoke } from "@tauri-apps/api/core";
 import type { ModelInfo, ProviderId } from "../domain/providers";
+import { addDays, daysBetween, isoToday, nextNumber, nextStatuses } from "../domain/finance";
 import type {
   Approval,
+  Billing,
+  DocInput,
+  DocStatus,
   CatalogSkill,
   CompanyEvent,
   Department,
@@ -124,6 +128,15 @@ export interface Backend {
   clientsSave(leads: Lead[]): Promise<Snapshot>;
   clientsUpdate(id: string, status: LeadStatus, notes: string): Promise<Snapshot>;
   clientsOptOut(id: string): Promise<Snapshot>;
+  billingSave(billing: Billing): Promise<Snapshot>;
+  docSave(doc: DocInput): Promise<Snapshot>;
+  /** Numbers it, dates it today and writes the printable file. Sends nothing. */
+  docIssue(id: string): Promise<Snapshot>;
+  docSetStatus(id: string, status: DocStatus): Promise<Snapshot>;
+  docDelete(id: string): Promise<Snapshot>;
+  docFromQuote(id: string): Promise<Snapshot>;
+  docOpen(id: string): Promise<void>;
+  docPreview(id: string): Promise<string>;
 }
 
 const desktop: Backend = {
@@ -178,6 +191,14 @@ const desktop: Backend = {
   clientsSave: (leads) => invoke<Snapshot>("clients_save", { leads }),
   clientsUpdate: (id, status, notes) => invoke<Snapshot>("clients_update", { id, status, notes }),
   clientsOptOut: (id) => invoke<Snapshot>("clients_opt_out", { id }),
+  billingSave: (billing) => invoke<Snapshot>("finance_billing_save", { billing }),
+  docSave: (doc) => invoke<Snapshot>("finance_save", { doc }),
+  docIssue: (id) => invoke<Snapshot>("finance_issue", { id }),
+  docSetStatus: (id, status) => invoke<Snapshot>("finance_set_status", { id, status }),
+  docDelete: (id) => invoke<Snapshot>("finance_delete", { id }),
+  docFromQuote: (id) => invoke<Snapshot>("finance_invoice_from_quote", { id }),
+  docOpen: (id) => invoke("finance_open", { id }),
+  docPreview: (id) => invoke<string>("finance_preview", { id }),
 };
 
 const CATALOG = (catalogFile as { skills: CatalogSkill[] }).skills;
@@ -468,11 +489,67 @@ function browserBackend(): Backend {
     },
     async clientsUpdate(id, status, notes) {
       const m = need();
-      return update({ ...m.state, leads: (m.state.leads ?? []).map((l) => (l.id === id ? { ...l, status, notes } : l)) }, []);
+      return update({ ...m.state, leads: (m.state.leads ?? []).map((l) => (l.id === id ? { ...l, status, notes, statusAt: l.status === status ? l.statusAt : Date.now() } : l)) }, []);
     },
     async clientsOptOut(id) {
       const m = need();
       return update({ ...m.state, leads: (m.state.leads ?? []).map((l) => (l.id === id ? { ...l, optedOut: true, status: "no" as const } : l)) }, []);
+    },
+    async billingSave(billing) {
+      const m = need();
+      return update({ ...m.state, billing }, [event("billing_saved", "finance", "Company details for documents saved")]);
+    },
+    async docSave(input) {
+      const m = need();
+      const docs = [...(m.state.docs ?? [])];
+      const i = docs.findIndex((d) => d.id === input.id);
+      if (i >= 0) {
+        if (docs[i].status !== "draft") throw new Error("This document is issued and cannot change. Cancel it and make a new one.");
+        docs[i] = { ...docs[i], ...input, id: docs[i].id };
+      } else {
+        docs.push({ ...input, id: `doc-${Date.now()}`, number: "", status: "draft", createdAt: Date.now(), statusAt: Date.now(), file: null, fromQuote: null });
+      }
+      return update({ ...m.state, docs }, [event("doc_saved", "finance", `${input.kind === "invoice" ? "Invoice" : "Quote"} draft saved`)]);
+    },
+    async docIssue(id) {
+      const m = need();
+      if (!m.state.billing) throw new Error("Add your company details first (Money → Company details).");
+      const docs = [...(m.state.docs ?? [])];
+      const i = docs.findIndex((d) => d.id === id);
+      const today = isoToday();
+      const d = docs[i];
+      const gap = d.due ? daysBetween(d.issued, d.due) : m.state.billing.dueDays;
+      docs[i] = { ...d, number: nextNumber(docs, d.kind, today.slice(0, 4)), issued: today, due: addDays(today, Math.max(0, gap)), status: "sent", statusAt: Date.now() };
+      return update({ ...m.state, docs }, [event("doc_issued", "finance", `${docs[i].number} issued (not sent by the app)`)]);
+    },
+    async docSetStatus(id, status) {
+      const m = need();
+      const docs = (m.state.docs ?? []).map((d) => {
+        if (d.id !== id) return d;
+        if (!nextStatuses(d.kind, d.status).includes(status)) throw new Error("That change is not allowed for this document.");
+        return { ...d, status, statusAt: Date.now() };
+      });
+      return update({ ...m.state, docs }, [event("doc_status", "finance", `Document is now ${status}`)]);
+    },
+    async docDelete(id) {
+      const m = need();
+      const d = (m.state.docs ?? []).find((x) => x.id === id);
+      if (d && d.status !== "draft") throw new Error("Issued documents are kept. Cancel it instead.");
+      return update({ ...m.state, docs: (m.state.docs ?? []).filter((x) => x.id !== id) }, []);
+    },
+    async docFromQuote(id) {
+      const m = need();
+      const q = (m.state.docs ?? []).find((x) => x.id === id);
+      if (!q || q.status !== "accepted") throw new Error("Mark the quote as accepted first.");
+      const today = isoToday();
+      const inv = { ...q, id: `doc-${Date.now()}`, kind: "invoice" as const, number: "", status: "draft" as const, issued: today, due: addDays(today, m.state.billing?.dueDays ?? 30), createdAt: Date.now(), statusAt: Date.now(), file: null, fromQuote: q.number };
+      return update({ ...m.state, docs: [...(m.state.docs ?? []), inv] }, [event("doc_saved", "finance", `Invoice draft made from quote ${q.number}`)]);
+    },
+    async docOpen() {
+      throw new Error(DESKTOP_ONLY_FEATURE);
+    },
+    async docPreview() {
+      throw new Error(DESKTOP_ONLY_FEATURE);
     },
   };
 }

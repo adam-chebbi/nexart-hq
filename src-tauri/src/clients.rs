@@ -90,6 +90,9 @@ pub struct Lead {
     pub opted_out: bool,
     #[serde(default)]
     pub notes: String,
+    /// When the status last changed (ms). 0 for leads saved before this existed.
+    #[serde(default)]
+    pub status_at: u64,
 }
 
 fn tag(tags: &Value, keys: &[&str]) -> Option<String> {
@@ -134,6 +137,7 @@ pub fn parse_overpass(body: &Value, category: &str, now: u64) -> Vec<Lead> {
                 status: LeadStatus::New,
                 opted_out: false,
                 notes: String::new(),
+                status_at: 0,
             })
         })
         .collect()

@@ -91,7 +91,12 @@ export interface CompanyEvent {
     | "leads_saved"
     | "lead_opted_out"
     | "lock_enabled"
-    | "lock_disabled";
+    | "lock_disabled"
+    | "billing_saved"
+    | "doc_saved"
+    | "doc_issued"
+    | "doc_status"
+    | "doc_deleted";
   departmentId: DepartmentId | null;
   summary: string;
 }
@@ -107,6 +112,8 @@ export interface Snapshot {
     skills?: InstalledSkill[];
     posts?: Post[];
     leads?: Lead[];
+    docs?: Doc[];
+    billing?: Billing | null;
   };
   events: CompanyEvent[];
 }
@@ -222,6 +229,8 @@ export interface Lead {
   source: string;
   sourceUrl: string;
   fetchedAt: number;
+  /** When the status last changed; 0 if unknown. */
+  statusAt?: number;
   license: string;
   status: LeadStatus;
   optedOut: boolean;
@@ -247,4 +256,63 @@ export interface UsageSummary {
   budget: number | null;
   byDepartment: { key: string; calls: number; used: number }[];
   byModel: { key: string; calls: number; used: number }[];
+}
+
+// ---------- invoices and quotes (src-tauri/src/finance.rs) ----------
+
+export type DocKind = "invoice" | "quote";
+export type DocStatus = "draft" | "sent" | "paid" | "accepted" | "declined" | "cancelled";
+
+export interface Party {
+  name: string;
+  address: string;
+  email: string;
+  taxId: string;
+}
+
+export interface Line {
+  description: string;
+  quantity: number;
+  unitPrice: number;
+}
+
+export interface Billing {
+  legalName: string;
+  address: string;
+  email: string;
+  taxId: string;
+  paymentDetails: string;
+  vatRate: number;
+  dueDays: number;
+  footer: string;
+}
+
+export interface Doc {
+  id: string;
+  kind: DocKind;
+  number: string;
+  client: Party;
+  items: Line[];
+  vatRate: number;
+  currency: string;
+  issued: string;
+  due: string;
+  status: DocStatus;
+  notes: string;
+  createdAt: number;
+  statusAt: number;
+  file: string | null;
+  fromQuote: string | null;
+}
+
+export interface DocInput {
+  id?: string;
+  kind: DocKind;
+  client: Party;
+  items: Line[];
+  vatRate: number;
+  currency: string;
+  issued: string;
+  due: string;
+  notes: string;
 }

@@ -1,6 +1,7 @@
 mod ai;
 mod clients;
 mod crypt;
+mod finance;
 mod saver;
 mod skills;
 mod social;
@@ -580,6 +581,9 @@ fn clients_update(app: AppHandle, state: State<AppState>, id: String, status: cl
     let ws = require(&app)?;
     let mut st = ws.load_state()?;
     let lead = st.leads.iter_mut().find(|l| l.id == id).ok_or("That business is not in the list.")?;
+    if lead.status != status {
+        lead.status_at = workspace::now_ms();
+    }
     lead.status = status;
     lead.notes = notes;
     ws.save_state(&st)?;
@@ -729,6 +733,198 @@ async fn update_install(app: AppHandle) -> Result<(), String> {
     let update = updater(&app)?.check().await.map_err(|e| e.to_string())?.ok_or("Nexart HQ is up to date.")?;
     update.download_and_install(|_, _| {}, || {}).await.map_err(|e| format!("The update was not installed: {e}"))?;
     app.restart();
+}
+
+// ---------- invoices and quotes (STRATEGY §4.1) ----------
+
+fn profile_fr(st: &workspace::State) -> bool {
+    st.profile.get("language").and_then(|v| v.as_str()) == Some("fr")
+}
+
+#[tauri::command]
+fn finance_billing_save(app: AppHandle, state: State<AppState>, billing: finance::Billing) -> Result<Snapshot, String> {
+    let _guard = state.lock.lock().map_err(|e| e.to_string())?;
+    if billing.legal_name.trim().is_empty() {
+        return Err("Add the company's legal name.".into());
+    }
+    let ws = require(&app)?;
+    let mut st = ws.load_state()?;
+    st.billing = Some(billing);
+    ws.save_state(&st)?;
+    ws.append_event("billing_saved", Some("finance"), "Company details for documents saved")?;
+    ws.snapshot()
+}
+
+#[tauri::command]
+fn finance_save(app: AppHandle, state: State<AppState>, doc: finance::DocInput) -> Result<Snapshot, String> {
+    let _guard = state.lock.lock().map_err(|e| e.to_string())?;
+    finance::check(&doc)?;
+    let ws = require(&app)?;
+    let mut st = ws.load_state()?;
+    let label = match doc.kind {
+        finance::Kind::Invoice => "Invoice",
+        finance::Kind::Quote => "Quote",
+    };
+    match doc.id.as_deref().and_then(|id| st.docs.iter_mut().find(|d| d.id == id)) {
+        Some(d) => {
+            if d.status != finance::Status::Draft {
+                return Err("This document is issued and cannot change. Cancel it and make a new one.".into());
+            }
+            d.client = doc.client;
+            d.items = doc.items;
+            d.vat_rate = doc.vat_rate;
+            d.currency = doc.currency.trim().to_uppercase();
+            d.issued = doc.issued;
+            d.due = doc.due;
+            d.notes = doc.notes;
+        }
+        None => st.docs.push(finance::Doc {
+            id: format!("doc-{}", workspace::now_ms()),
+            kind: doc.kind,
+            number: String::new(),
+            client: doc.client,
+            items: doc.items,
+            vat_rate: doc.vat_rate,
+            currency: doc.currency.trim().to_uppercase(),
+            issued: doc.issued,
+            due: doc.due,
+            status: finance::Status::Draft,
+            notes: doc.notes,
+            created_at: workspace::now_ms(),
+            status_at: workspace::now_ms(),
+            file: None,
+            from_quote: None,
+        }),
+    }
+    ws.save_state(&st)?;
+    ws.append_event("doc_saved", Some("finance"), &format!("{label} draft saved"))?;
+    ws.snapshot()
+}
+
+/// Gives the next number, dates it today and writes the printable file.
+/// Nothing is sent: the owner sends it and marks it sent.
+#[tauri::command]
+fn finance_issue(app: AppHandle, state: State<AppState>, id: String) -> Result<Snapshot, String> {
+    let _guard = state.lock.lock().map_err(|e| e.to_string())?;
+    let ws = require(&app)?;
+    let mut st = ws.load_state()?;
+    let billing = st.billing.clone().ok_or("Add your company details first (Money → Company details).")?;
+    let fr = profile_fr(&st);
+    let today = finance::today();
+    let idx = st.docs.iter().position(|d| d.id == id).ok_or("That document is not there.")?;
+    if st.docs[idx].status != finance::Status::Draft {
+        return Err("This document is already issued.".into());
+    }
+    let number = finance::next_number(&st.docs, st.docs[idx].kind, &today[0..4]);
+    let doc = &mut st.docs[idx];
+    // Keep the gap between the planned dates when the issue day moves.
+    let gap = if doc.due.is_empty() { billing.due_days as i64 } else { finance::day_number(&doc.due) - finance::day_number(&doc.issued) };
+    doc.issued = today.clone();
+    doc.due = finance::add_days(&today, gap.max(0) as u32);
+    doc.number = number.clone();
+    doc.status = finance::Status::Sent;
+    doc.status_at = workspace::now_ms();
+    let folder = if doc.kind == finance::Kind::Invoice { "finance/invoices" } else { "finance/quotes" };
+    let rel = format!("{folder}/{number}.html");
+    let path = ws.root().join(&rel);
+    if let Some(dir) = path.parent() {
+        fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    }
+    fs::write(&path, finance::render_html(doc, &billing, fr)).map_err(|e| format!("Could not write {rel}: {e}"))?;
+    doc.file = Some(rel.clone());
+    let kind = doc.kind;
+    let total = finance::totals(&doc.items, doc.vat_rate).total;
+    let currency = doc.currency.clone();
+    let client = doc.client.name.clone();
+    ws.save_state(&st)?;
+    let what = if kind == finance::Kind::Invoice { "Invoice" } else { "Quote" };
+    ws.append_event("doc_issued", Some("finance"), &format!("{what} {number} issued for {client}: {total:.2} {currency}. Saved as {rel}; not sent by the app"))?;
+    ws.snapshot()
+}
+
+#[tauri::command]
+fn finance_set_status(app: AppHandle, state: State<AppState>, id: String, status: finance::Status) -> Result<Snapshot, String> {
+    let _guard = state.lock.lock().map_err(|e| e.to_string())?;
+    let ws = require(&app)?;
+    let mut st = ws.load_state()?;
+    let doc = st.docs.iter_mut().find(|d| d.id == id).ok_or("That document is not there.")?;
+    if !finance::can_move(doc.kind, doc.status, status) {
+        return Err("That change is not allowed for this document.".into());
+    }
+    doc.status = status;
+    doc.status_at = workspace::now_ms();
+    let summary = format!("{} is now {:?}", if doc.number.is_empty() { "A draft" } else { doc.number.as_str() }, status).to_lowercase();
+    ws.save_state(&st)?;
+    ws.append_event("doc_status", Some("finance"), &summary)?;
+    ws.snapshot()
+}
+
+#[tauri::command]
+fn finance_delete(app: AppHandle, state: State<AppState>, id: String) -> Result<Snapshot, String> {
+    let _guard = state.lock.lock().map_err(|e| e.to_string())?;
+    let ws = require(&app)?;
+    let mut st = ws.load_state()?;
+    let doc = st.docs.iter().find(|d| d.id == id).ok_or("That document is not there.")?;
+    if doc.status != finance::Status::Draft {
+        return Err("Issued documents are kept. Cancel it instead.".into());
+    }
+    st.docs.retain(|d| d.id != id);
+    ws.save_state(&st)?;
+    ws.append_event("doc_deleted", Some("finance"), "A draft document was deleted")?;
+    ws.snapshot()
+}
+
+/// An accepted quote becomes an invoice draft with the same lines.
+#[tauri::command]
+fn finance_invoice_from_quote(app: AppHandle, state: State<AppState>, id: String) -> Result<Snapshot, String> {
+    let _guard = state.lock.lock().map_err(|e| e.to_string())?;
+    let ws = require(&app)?;
+    let mut st = ws.load_state()?;
+    let q = st.docs.iter().find(|d| d.id == id && d.kind == finance::Kind::Quote).cloned().ok_or("That quote is not there.")?;
+    if q.status != finance::Status::Accepted {
+        return Err("Mark the quote as accepted first.".into());
+    }
+    let due_days = st.billing.as_ref().map(|b| b.due_days).unwrap_or(30);
+    let today = finance::today();
+    st.docs.push(finance::Doc {
+        id: format!("doc-{}", workspace::now_ms()),
+        kind: finance::Kind::Invoice,
+        number: String::new(),
+        client: q.client.clone(),
+        items: q.items.clone(),
+        vat_rate: q.vat_rate,
+        currency: q.currency.clone(),
+        issued: today.clone(),
+        due: finance::add_days(&today, due_days),
+        status: finance::Status::Draft,
+        notes: q.notes.clone(),
+        created_at: workspace::now_ms(),
+        status_at: workspace::now_ms(),
+        file: None,
+        from_quote: Some(q.number.clone()),
+    });
+    ws.save_state(&st)?;
+    ws.append_event("doc_saved", Some("finance"), &format!("Invoice draft made from quote {}", q.number))?;
+    ws.snapshot()
+}
+
+/// Opens the printable file in the default browser, to print or save as PDF.
+#[tauri::command]
+fn finance_open(app: AppHandle, id: String) -> Result<(), String> {
+    let ws = require(&app)?;
+    let st = ws.load_state()?;
+    let rel = st.docs.iter().find(|d| d.id == id).and_then(|d| d.file.clone()).ok_or("Issue the document first.")?;
+    let path = ws.root().join(rel);
+    app.opener().open_path(path.to_string_lossy(), None::<&str>).map_err(|e| e.to_string())
+}
+
+/// A preview of the page, before or after issuing.
+#[tauri::command]
+fn finance_preview(app: AppHandle, id: String) -> Result<String, String> {
+    let ws = require(&app)?;
+    let st = ws.load_state()?;
+    let doc = st.docs.iter().find(|d| d.id == id).ok_or("That document is not there.")?;
+    Ok(finance::render_html(doc, &st.billing.clone().unwrap_or_default(), profile_fr(&st)))
 }
 
 // ---------- password lock (PRD X9) ----------
@@ -910,6 +1106,14 @@ pub fn run() {
             clients_save,
             clients_update,
             clients_opt_out,
+            finance_billing_save,
+            finance_save,
+            finance_issue,
+            finance_set_status,
+            finance_delete,
+            finance_invoice_from_quote,
+            finance_open,
+            finance_preview,
             tray::tray_set
         ])
         .build(tauri::generate_context!())
