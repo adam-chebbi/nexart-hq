@@ -36,6 +36,8 @@ interface Store {
   ask: AskState | null;
   /** The floor whose agent is waiting for an AI answer right now. */
   working: DepartmentId | null;
+  /** What that agent is doing right now, in the owner's words (for the Tower). */
+  workingOn: string | null;
   /** Floors whose last request failed, with the honest reason (PRD T4, D6). */
   blocked: Partial<Record<DepartmentId, string>>;
   setBlocked(id: DepartmentId, reason: string | null): void;
@@ -108,6 +110,7 @@ export const useStore = create<Store>((set, get) => ({
   ai: null,
   ask: null,
   working: null,
+  workingOn: null,
   blocked: {},
   handoff: null,
   tour: null,
@@ -148,7 +151,7 @@ export const useStore = create<Store>((set, get) => ({
   },
   async stopAi() {
     try {
-      set({ ai: await backend.aiStop(), working: null });
+      set({ ai: await backend.aiStop(), working: null, workingOn: null });
     } catch (e) {
       set({ error: message(e) });
     }

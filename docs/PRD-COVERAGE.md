@@ -58,11 +58,11 @@ So:
 |---|---|---|---|
 | T1 | P0 | Done | Drag, scroll, click; Esc steps out. |
 | T2 | P0 | Done | Floor rail with badges. |
-| T3 | P0 | Done | Cut-away offices, one desk per agent. |
+| T3 | P0 | Done | Cut-away offices furnished with CC0 game models (KayKit, Kenney), one small person per agent at a desk with a live screen; resting agents take the break couch, paused ones leave the desk. |
 | T4 | P0 | Done | Working, waiting (raised hand, amber), **blocked (red light, when its last real request failed)**, done, resting, and paused. |
 | T5 | P0 | Done | When one floor really hands work to the next in Ask, a folder travels with a caption (`HandoffFolder`). |
 | T6 | P0 | Done | The office shows the current task, the last source, Pause or Resume, Correct (adds a memory line), and Stop (emergency stop while working). |
-| T7 | P0 | Done | States come from approvals, AI calls and failures only. |
+| T7 | P0 | Done | States come from approvals, AI calls and failures only. Poses (typing, raised hand, hands on head) and the speech card ("Working on: …", "Needs your OK: …") read the same real data; the scene ticks only while an agent works, waits or is stuck, and stays still with reduced motion. |
 | T8 | P0 | Done | Simple view, chosen automatically without WebGL. |
 | T9 | P0 | Done | Keyboard, labels, reduced motion. |
 | T10 | P1 | Open | Rooms per industry. |

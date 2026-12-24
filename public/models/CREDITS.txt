@@ -1,0 +1,11 @@
+3D models used in the Tower view. All are CC0 (public domain):
+https://creativecommons.org/publicdomain/zero/1.0/
+
+kaykit/   KayKit Furniture Bits 1.0 and the mug from KayKit Adventurers 1.0,
+          by Kay Lousberg (www.kaylousberg.com).
+          Source: github.com/KayKit-Game-Assets
+kenney/   Trees and fountain from the Kenney City Builder starter kit,
+          by Kenney (www.kenney.nl).
+          Source: github.com/KenneyNL/Starter-Kit-City-Builder
+
+The people at the desks are drawn by Nexart HQ itself from simple shapes.

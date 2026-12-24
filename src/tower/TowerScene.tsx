@@ -10,6 +10,9 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import type { Department, DepartmentId } from "../domain/types";
 import type { AgentState } from "../store";
+import { AgentFloor, BoardFloor, Plaza, preloadModels } from "./Office3D";
+
+preloadModels();
 
 const FLOOR_H = 1.5;
 const W = 7;
@@ -22,8 +25,6 @@ const C = {
   done: new THREE.Color("#3FA796"),
   blocked: new THREE.Color("#D8473F"),
   concrete: new THREE.Color("#C9D1D6"),
-  wood: new THREE.Color("#B98B5E"),
-  screen: new THREE.Color("#22324A"),
 };
 
 /** Sky color follows the user's real time of day (PRD 8.4). */
@@ -39,6 +40,12 @@ function skyFor(hour: number, light: boolean): THREE.Color {
   return new THREE.Color(stops[0][1]);
 }
 
+export interface Activity {
+  who: string;
+  status: string;
+  text: string;
+}
+
 export interface TowerProps {
   floors: Department[];
   states: Record<string, AgentState>;
@@ -52,6 +59,8 @@ export interface TowerProps {
   reducedMotion: boolean;
   /** Real milestones reached: one flag each on the roof (PRD 15). */
   milestones?: number;
+  /** What each agent is doing, already in the owner's language. */
+  activities?: Record<string, Activity>;
   onSelect(id: DepartmentId): void;
   onStepIn(id: DepartmentId): void;
 }
@@ -86,6 +95,7 @@ export function TowerScene(props: TowerProps) {
       />
       <Building {...props} />
       <Ground light={props.light} />
+      <Plaza />
     </Canvas>
   );
 }
@@ -99,7 +109,7 @@ function Ground({ light }: { light: boolean }) {
   );
 }
 
-function Building({ floors, states, selected, inside, rising, risen = null, reducedMotion, milestones = 0, onSelect, onStepIn }: TowerProps) {
+function Building({ floors, states, selected, inside, rising, risen = null, reducedMotion, milestones = 0, activities = {}, onSelect, onStepIn }: TowerProps) {
   const group = useRef<THREE.Group>(null);
   const { camera, gl, invalidate } = useThree();
   const spin = useRef({ target: -0.35, current: -0.35, dragging: false, lastX: 0, moved: 0 });
@@ -162,7 +172,17 @@ function Building({ floors, states, selected, inside, rising, risen = null, redu
     invalidate();
   }, [rising, risen, invalidate]);
 
-  useEffect(() => invalidate(), [selected, inside, hover, states, invalidate]);
+  useEffect(() => invalidate(), [selected, inside, hover, states, activities, invalidate]);
+
+  // Agents move only while something real happens: a request running, a draft
+  // waiting, a problem to report. Then the scene ticks at 30 frames a second;
+  // otherwise it rests and draws nothing (PRD 17.1).
+  const lively = !reducedMotion && Object.values(states).some((s) => s === "working" || s === "waiting" || s === "blocked");
+  useEffect(() => {
+    if (!lively) return;
+    const id = setInterval(() => invalidate(), 1000 / 30);
+    return () => clearInterval(id);
+  }, [lively, invalidate]);
 
   useFrame((_, delta) => {
     let moving = false;
@@ -201,6 +221,8 @@ function Building({ floors, states, selected, inside, rising, risen = null, redu
           state={states[f.id] ?? "resting"}
           selected={selected === f.id}
           hovered={hover === f.id}
+          activity={activities[f.id]}
+          animate={!reducedMotion}
           riseDelay={reducedMotion ? -1 : rising ? levelOf(i) * 0.45 : risen === f.id ? 0 : -1}
           born={born}
           onHover={(on) => setHover((h) => (on ? f.id : h === f.id ? null : h))}
@@ -224,12 +246,14 @@ interface FloorProps {
   selected: boolean;
   hovered: boolean;
   riseDelay: number;
+  activity?: Activity;
+  animate: boolean;
   born: React.MutableRefObject<number>;
   onHover(on: boolean): void;
   onClick(): void;
 }
 
-function Floor({ dept, level, state, selected, hovered, riseDelay, born, onHover, onClick }: FloorProps) {
+function Floor({ dept, level, state, selected, hovered, riseDelay, activity, animate, born, onHover, onClick }: FloorProps) {
   const ref = useRef<THREE.Group>(null);
   const y = level * FLOOR_H;
   const isBoard = dept.id === "board";
@@ -301,110 +325,22 @@ function Floor({ dept, level, state, selected, hovered, riseDelay, born, onHover
           <meshBasicMaterial color={selected ? C.dawn : "#94A2B4"} />
         </mesh>
       )}
-      {isBoard ? <BoardTable /> : <Desk state={state} />}
-      <Plant x={W / 2 - 0.6} z={-D / 2 + 0.6} />
-    </group>
-  );
-}
-
-/** One desk per agent (T3). The marker above shows the state without reading (T4). */
-function Desk({ state }: { state: AgentState }) {
-  const lampOn = state !== "resting" && state !== "paused";
-  const busy = state === "working";
-  return (
-    <group position={[-0.8, 0.12, 0.1]}>
-      <mesh position={[0, 0.38, 0]} castShadow>
-        <boxGeometry args={[1.6, 0.06, 0.8]} />
-        <meshStandardMaterial color={C.wood} roughness={0.7} />
-      </mesh>
-      {[-0.7, 0.7].map((x) => (
-        <mesh key={x} position={[x, 0.19, 0]}>
-          <boxGeometry args={[0.06, 0.38, 0.7]} />
-          <meshStandardMaterial color="#6B7280" />
-        </mesh>
-      ))}
-      {/* Screen */}
-      <mesh position={[0, 0.66, -0.22]} castShadow>
-        <boxGeometry args={[0.7, 0.42, 0.04]} />
-        <meshStandardMaterial color={C.screen} emissive={busy ? new THREE.Color("#8FB4FF") : lampOn ? new THREE.Color("#5B7BA6") : C.night} emissiveIntensity={busy ? 1.2 : lampOn ? 0.5 : 0} />
-      </mesh>
-      {/* Mug: a small human detail (PRD 9.4) */}
-      <mesh position={[0.55, 0.46, 0.15]}>
-        <cylinderGeometry args={[0.05, 0.05, 0.1, 12]} />
-        <meshStandardMaterial color="#F3F6F7" />
-      </mesh>
-      {/* Chair with the agent */}
-      <mesh position={[0, 0.3, 0.6]} castShadow>
-        <boxGeometry args={[0.5, 0.08, 0.5]} />
-        <meshStandardMaterial color="#334155" />
-      </mesh>
-      <mesh position={[0, 0.62, 0.62]} castShadow>
-        <capsuleGeometry args={[0.16, 0.3, 4, 10]} />
-        <meshStandardMaterial color={state === "resting" || state === "paused" ? "#5A6676" : "#E7ECEF"} roughness={0.6} />
-      </mesh>
-      <StateMarker state={state} />
-    </group>
-  );
-}
-
-function StateMarker({ state }: { state: AgentState }) {
-  if (state === "resting" || state === "working" || state === "paused") return null;
-  const color = state === "waiting" ? C.sunrise : state === "blocked" ? C.blocked : C.done;
-  return (
-    <group position={[0, 1.18, 0.62]}>
-      {state === "blocked" ? (
-        // A red stop light: the floor hit a problem it reports in its office.
-        <mesh>
-          <sphereGeometry args={[0.1, 16, 12]} />
-          <meshStandardMaterial color={color} emissive={color} emissiveIntensity={1} />
-        </mesh>
-      ) : state === "waiting" ? (
-        // Raised hand
-        <mesh>
-          <capsuleGeometry args={[0.06, 0.22, 4, 8]} />
-          <meshStandardMaterial color={color} emissive={color} emissiveIntensity={0.8} />
-        </mesh>
+      {isBoard ? (
+        <BoardFloor w={W} d={D} />
       ) : (
-        <mesh rotation-z={Math.PI / 4}>
-          <torusGeometry args={[0.1, 0.03, 8, 16]} />
-          <meshStandardMaterial color={color} emissive={color} emissiveIntensity={0.6} />
-        </mesh>
+        <AgentFloor
+          id={dept.id}
+          state={state}
+          who={activity?.who ?? dept.lead}
+          status={activity?.status ?? state}
+          activity={activity?.text ?? ""}
+          // The card shows for the floor in focus, and wherever an agent is busy or needs the owner.
+          showBubble={!!activity && (selected || hovered || state === "working" || state === "waiting" || state === "blocked")}
+          animate={animate}
+          w={W}
+          d={D}
+        />
       )}
-    </group>
-  );
-}
-
-function BoardTable() {
-  return (
-    <group position={[-0.3, 0.12, 0.2]}>
-      <mesh position={[0, 0.4, 0]} castShadow>
-        <cylinderGeometry args={[1, 1, 0.06, 32]} />
-        <meshStandardMaterial color={C.wood} roughness={0.6} />
-      </mesh>
-      <mesh position={[0, 0.2, 0]}>
-        <cylinderGeometry args={[0.12, 0.2, 0.4, 12]} />
-        <meshStandardMaterial color="#6B7280" />
-      </mesh>
-      {/* An open notebook */}
-      <mesh position={[0.2, 0.44, 0.2]} rotation-y={0.3}>
-        <boxGeometry args={[0.5, 0.02, 0.34]} />
-        <meshStandardMaterial color="#F3F6F7" />
-      </mesh>
-    </group>
-  );
-}
-
-function Plant({ x, z }: { x: number; z: number }) {
-  return (
-    <group position={[x, 0.12, z]}>
-      <mesh position={[0, 0.18, 0]}>
-        <cylinderGeometry args={[0.16, 0.12, 0.36, 12]} />
-        <meshStandardMaterial color="#B3653A" />
-      </mesh>
-      <mesh position={[0, 0.55, 0]} castShadow>
-        <icosahedronGeometry args={[0.32, 0]} />
-        <meshStandardMaterial color="#4E7D5B" flatShading />
-      </mesh>
     </group>
   );
 }

@@ -1298,4 +1298,12 @@ export const fr: Record<string, string> = {
   "{n} posts published": "{n} publications",
   "{n} rejected": "{n} refusé(s)",
   "{n} skill names": "{n} noms de compétences",
+  "Filed: {title}": "Classé : {title}",
+  "Needs your OK: {title}": "Attend votre accord : {title}",
+  "Needs your OK: {title} (+{n} more)": "Attend votre accord : {title} (+{n} autres)",
+  "On a coffee break. Free for a job.": "En pause café. Disponible pour une tâche.",
+  "Paused by you. Away from the desk.": "Mis en pause par vous. Loin du bureau.",
+  "Stuck: {reason}": "Bloqué : {reason}",
+  "Working on: {task}": "En train de travailler sur : {task}",
+  "your request": "votre demande",
 };

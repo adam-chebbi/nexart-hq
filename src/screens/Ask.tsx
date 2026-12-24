@@ -130,6 +130,7 @@ export function AskPanel() {
       if (previous) useStore.setState({ handoff: { from: previous.id, to: id, at: Date.now() } });
       const skills = skillsFor(snapshot, id);
       const match = matchSkill(text, skills);
+      useStore.setState({ workingOn: match ? `${match.title} · ${text.trim()}` : text.trim() });
       const route = routeFor(id);
       const step: Step = { dept: id, skill: match?.title ?? null, skillId: match?.id ?? null, reply: null, text: "", used: [], waiting: null, review: null, role, fallback: null };
       const request =
@@ -213,7 +214,7 @@ export function AskPanel() {
       previous = { id, name: floor.name, text: step.text };
     }
     setBusy(null);
-    useStore.setState({ working: null });
+    useStore.setState({ working: null, workingOn: null });
     // The calls were logged by the core; refresh so the floor logs show them.
     const latest = await backend.load().catch(() => null);
     if (latest) useStore.setState({ snapshot: latest });

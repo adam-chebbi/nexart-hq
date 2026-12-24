@@ -171,6 +171,13 @@ interface ThirdParty {
   rust: { name: string; version: string; license: string }[];
 }
 
+/** The 3D models in the Tower (public/models/CREDITS.txt). */
+const ASSETS = [
+  { name: "KayKit Furniture Bits (Kay Lousberg)", version: "1.0", license: "CC0-1.0" },
+  { name: "KayKit Adventurers, mug (Kay Lousberg)", version: "1.0", license: "CC0-1.0" },
+  { name: "Kenney City Builder Kit, trees and fountain", version: "1.0", license: "CC0-1.0" },
+];
+
 /** PRD O2: every open-source part the app ships with, and its license. */
 function About() {
   const [list, setList] = useState<ThirdParty | null>(null);
@@ -209,7 +216,7 @@ function About() {
               </tr>
             </thead>
             <tbody>
-              {[...list.npm, ...list.rust].map((p) => (
+              {[...ASSETS, ...list.npm, ...list.rust].map((p) => (
                 <tr key={`${p.name}@${p.version}`}>
                   <td>{p.name}</td>
                   <td className="muted">{p.version}</td>

@@ -32,11 +32,41 @@ function useReducedMotion() {
 }
 
 export function TowerScreen() {
-  const { snapshot, floor, inside, simpleView, justOpened, selectFloor, stepOut, working, risen, blocked } = useStore();
+  const { snapshot, floor, inside, simpleView, justOpened, selectFloor, stepOut, working, workingOn, risen, blocked } = useStore();
   const theme = useTheme();
   const reducedMotion = useReducedMotion();
   const list = floorsOf(snapshot);
   const states = useMemo(() => Object.fromEntries(list.map((f) => [f.id, agentState(snapshot, f.id, working, blocked)])), [list, snapshot, working, blocked]);
+  // What each agent is doing, from real data only (PRD T4): the running
+  // request, the draft that waits, the honest failure reason, the last filed work.
+  const activities = useMemo(
+    () =>
+      Object.fromEntries(
+        list.map((f) => {
+          const state = states[f.id];
+          const open = waiting(snapshot, f.id);
+          const filed = approvalsFor(snapshot, f.id)
+            .filter((a) => a.status === "approved")
+            .sort((a, b) => (b.decidedAt ?? 0) - (a.decidedAt ?? 0))[0];
+          const text =
+            state === "working"
+              ? t("Working on: {task}", { task: workingOn ?? t("your request") })
+              : state === "waiting"
+                ? open.length > 1
+                  ? t("Needs your OK: {title} (+{n} more)", { title: open[0].title, n: open.length - 1 })
+                  : t("Needs your OK: {title}", { title: open[0]?.title ?? "" })
+                : state === "blocked"
+                  ? t("Stuck: {reason}", { reason: blocked[f.id] ?? "" })
+                  : state === "done"
+                    ? t("Filed: {title}", { title: filed?.title ?? "" })
+                    : state === "paused"
+                      ? t("Paused by you. Away from the desk.")
+                      : t("On a coffee break. Free for a job.");
+          return [f.id, { who: t(f.lead), status: t(STATE_LABEL[state]), text }];
+        }),
+      ),
+    [list, states, snapshot, workingOn, blocked],
+  );
 
   // T1: Esc steps out.
   useEffect(() => {
@@ -73,6 +103,7 @@ export function TowerScreen() {
               light={theme === "light"}
               reducedMotion={reducedMotion}
               milestones={snapshot ? milestones(snapshot).length - 1 : 0}
+              activities={activities}
               onSelect={(id) => selectFloor(id)}
               onStepIn={(id) => selectFloor(id, true)}
             />
