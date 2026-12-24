@@ -9,7 +9,7 @@ Every numbered requirement of the product document (DAYZERO PRD), checked agains
 - **Open:** not built yet.
 - **Needs people:** cannot be done in code alone.
 
-Last checked: 24 December 2026, version 2.2.0.
+Last checked: 24 December 2026, version 2.3.0.
 
 ## Summary
 
