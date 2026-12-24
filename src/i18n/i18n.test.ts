@@ -12,6 +12,7 @@ import { NAV } from "../screens/nav";
 import { CHOICES } from "../screens/QuickAiSetup";
 import { ACTION_LABEL, STATUS_LABEL } from "../screens/Money";
 import { WARNING_TEXTS } from "../domain/finance";
+import { PRESETS } from "../domain/mail";
 import { COST_LABEL, PROVIDERS } from "../domain/providers";
 import { fr } from "./fr";
 
@@ -51,7 +52,7 @@ export function keys(): string[] {
   for (const p of PROVIDERS) [p.name, p.blurb, p.keyHint, p.note].forEach((x) => x && found.add(x));
   found.add("This works in the desktop app.");
   for (const c of CHOICES) [c.free, ...c.steps].forEach((x) => found.add(x));
-  for (const x of [...Object.values(STATUS_LABEL), ...Object.values(ACTION_LABEL), ...WARNING_TEXTS]) found.add(x);
+  for (const x of [...Object.values(STATUS_LABEL), ...Object.values(ACTION_LABEL), ...WARNING_TEXTS, ...PRESETS.flatMap((p) => [p.name, ...p.steps])]) found.add(x);
   return [...found].sort();
 }
 

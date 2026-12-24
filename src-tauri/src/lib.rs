@@ -2,6 +2,7 @@ mod ai;
 mod clients;
 mod crypt;
 mod finance;
+mod mail;
 mod saver;
 mod skills;
 mod social;
@@ -927,6 +928,62 @@ fn finance_preview(app: AppHandle, id: String) -> Result<String, String> {
     Ok(finance::render_html(doc, &st.billing.clone().unwrap_or_default(), profile_fr(&st)))
 }
 
+// ---------- Inbox (STRATEGY §4.1) ----------
+
+#[tauri::command]
+fn mail_account() -> Option<mail::Account> {
+    mail::saved().map(|(a, _)| a)
+}
+
+async fn blocking<T: Send + 'static>(f: impl FnOnce() -> Result<T, String> + Send + 'static) -> Result<T, String> {
+    tauri::async_runtime::spawn_blocking(f).await.map_err(|e| e.to_string())?
+}
+
+/// Tests both servers first, so a wrong password is never saved.
+#[tauri::command]
+async fn mail_connect(app: AppHandle, account: mail::Account, password: String) -> Result<mail::Account, String> {
+    mail::check(&account)?;
+    let password = password.trim().replace(' ', "");
+    let (a, p) = (account.clone(), password.clone());
+    blocking(move || mail::test(&a, &p)).await?;
+    mail::save(&account, &password)?;
+    if let Ok(ws) = require(&app) {
+        let _ = ws.append_event("mail_connected", Some("support"), &format!("Inbox connected: {}", account.email));
+    }
+    Ok(account)
+}
+
+#[tauri::command]
+fn mail_disconnect(app: AppHandle) -> Result<(), String> {
+    mail::forget()?;
+    if let Ok(ws) = require(&app) {
+        let _ = ws.append_event("mail_disconnected", Some("support"), "Inbox disconnected; the password was removed from the vault");
+    }
+    Ok(())
+}
+
+/// The newest messages. Kept in memory only: nothing is written to disk.
+#[tauri::command]
+async fn mail_list(limit: Option<u32>) -> Result<Vec<mail::Message>, String> {
+    let (account, password) = mail::saved().ok_or("Connect your inbox first.")?;
+    blocking(move || mail::fetch_recent(&account, &password, limit.unwrap_or(30).clamp(1, 100))).await
+}
+
+/// Sends the exact text the owner approved, and logs it.
+#[tauri::command]
+async fn mail_send(app: AppHandle, out: mail::Outgoing) -> Result<(), String> {
+    let (account, password) = mail::saved().ok_or("Connect your inbox first.")?;
+    if app.state::<AiState>().stopped.load(Ordering::Relaxed) {
+        return Err("Everything is stopped. Resume first.".into());
+    }
+    let (to, subject) = (out.to.clone(), out.subject.clone());
+    blocking(move || mail::send(&account, &password, &out)).await?;
+    if let Ok(ws) = require(&app) {
+        let _ = ws.append_event("mail_sent", Some("support"), &format!("Email sent to {to}: {subject} (approved by you)"));
+    }
+    Ok(())
+}
+
 // ---------- password lock (PRD X9) ----------
 
 #[derive(serde::Serialize)]
@@ -1114,6 +1171,11 @@ pub fn run() {
             finance_invoice_from_quote,
             finance_open,
             finance_preview,
+            mail_account,
+            mail_connect,
+            mail_disconnect,
+            mail_list,
+            mail_send,
             tray::tray_set
         ])
         .build(tauri::generate_context!())

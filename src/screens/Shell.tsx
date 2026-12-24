@@ -14,6 +14,7 @@ import { ErrorBoundary } from "../ui/ErrorBoundary";
 import { SocialScreen } from "./Social";
 import { ClientsScreen } from "./Clients";
 import { MoneyScreen } from "./Money";
+import { InboxScreen } from "./Inbox";
 import { NAV } from "./nav";
 import { QuickAiSetup } from "./QuickAiSetup";
 import { useCompanion } from "../ui/companion";
@@ -43,7 +44,7 @@ export function Shell() {
       }
       // Alt+1..4 jumps between screens without leaving the keyboard (PRD 17 accessibility).
       if (e.altKey && !e.ctrlKey) {
-        const item = NAV.find((n) => n.key === e.key);
+        const item = NAV.find((n) => n.key && n.key === e.key);
         if (item) {
           e.preventDefault();
           go(item.id);
@@ -62,7 +63,7 @@ export function Shell() {
       <TopBar company={company} onAsk={() => setPalette(true)} />
       <nav className="sidebar" aria-label={t("Main")}>
         {NAV.map((n) => (
-          <button key={n.id} className={`nav ${screen === n.id ? "on" : ""}`} aria-current={screen === n.id ? "page" : undefined} onClick={() => go(n.id)} title={`Alt+${n.key}`}>
+          <button key={n.id} className={`nav ${screen === n.id ? "on" : ""}`} aria-current={screen === n.id ? "page" : undefined} onClick={() => go(n.id)} title={n.key ? `Alt+${n.key}` : undefined}>
             <span>{t(n.label)}</span>
             {n.id === "approvals" && pending > 0 && <span className="badge" aria-label={t("{n} waiting", { n: pending })}>{pending}</span>}
           </button>
@@ -93,6 +94,7 @@ export function Shell() {
           {screen === "social" && <SocialScreen />}
           {screen === "clients" && <ClientsScreen />}
           {screen === "money" && <MoneyScreen />}
+          {screen === "inbox" && <InboxScreen />}
           {screen === "skills" && <SkillsScreen />}
           {screen === "usage" && <UsageScreen />}
           {screen === "files" && <FilesScreen />}

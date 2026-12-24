@@ -4,7 +4,7 @@ import { sortFloors } from "./domain/departments";
 import type { Approval, Department, DepartmentId, NewApproval, NewCompany, Snapshot } from "./domain/types";
 import { applyLang, getLang, type Lang } from "./i18n";
 
-export type Screen = "tower" | "today" | "approvals" | "social" | "clients" | "money" | "skills" | "usage" | "files" | "settings";
+export type Screen = "tower" | "today" | "inbox" | "approvals" | "social" | "clients" | "money" | "skills" | "usage" | "files" | "settings";
 
 /** The Ask panel: a request for the company, optionally for one floor. */
 export interface AskState {

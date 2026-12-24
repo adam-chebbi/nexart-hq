@@ -33,6 +33,11 @@ argon2 = "0.6.0"
 chacha20poly1305 = "0.11.0"
 ed25519-dalek = "3.0.0"
 base64 = "0.23.1"
+imap = { version = "3.0.0-alpha.15", default-features = false }
+lettre = { version = "0.11.26", default-features = false, features = ["smtp-transport", "builder", "hostname", "rustls", "aws-lc-rs", "webpki-roots"] }
+mail-parser = "1.0.6"
+rustls = { version = "0.23.49", default-features = false, features = ["aws-lc-rs", "std", "tls12"] }
+webpki-roots = "1.0.12"
 
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration

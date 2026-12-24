@@ -3,6 +3,7 @@
 // (`pnpm dev`, for interface work only) a small local copy follows the same
 // rules so the screens can be developed without the desktop shell.
 
+import type { MailAccount, MailMessage, MailOutgoing } from "../domain/mail";
 import { invoke } from "@tauri-apps/api/core";
 import type { ModelInfo, ProviderId } from "../domain/providers";
 import { addDays, daysBetween, isoToday, nextNumber, nextStatuses } from "../domain/finance";
@@ -137,6 +138,14 @@ export interface Backend {
   docFromQuote(id: string): Promise<Snapshot>;
   docOpen(id: string): Promise<void>;
   docPreview(id: string): Promise<string>;
+  mailAccount(): Promise<MailAccount | null>;
+  /** Tests both servers, then keeps the password in the system vault. */
+  mailConnect(account: MailAccount, password: string): Promise<MailAccount>;
+  mailDisconnect(): Promise<void>;
+  /** The newest messages. Read-only on the server, kept in memory only. */
+  mailList(limit?: number): Promise<MailMessage[]>;
+  /** Sends exactly this text. Only call it after the owner pressed Send. */
+  mailSend(out: MailOutgoing): Promise<void>;
 }
 
 const desktop: Backend = {
@@ -199,6 +208,11 @@ const desktop: Backend = {
   docFromQuote: (id) => invoke<Snapshot>("finance_invoice_from_quote", { id }),
   docOpen: (id) => invoke("finance_open", { id }),
   docPreview: (id) => invoke<string>("finance_preview", { id }),
+  mailAccount: () => invoke<MailAccount | null>("mail_account"),
+  mailConnect: (account, password) => invoke<MailAccount>("mail_connect", { account, password }),
+  mailDisconnect: () => invoke("mail_disconnect"),
+  mailList: (limit) => invoke<MailMessage[]>("mail_list", { limit: limit ?? null }),
+  mailSend: (out) => invoke("mail_send", { out }),
 };
 
 const CATALOG = (catalogFile as { skills: CatalogSkill[] }).skills;
@@ -549,6 +563,19 @@ function browserBackend(): Backend {
       throw new Error(DESKTOP_ONLY_FEATURE);
     },
     async docPreview() {
+      throw new Error(DESKTOP_ONLY_FEATURE);
+    },
+    async mailAccount() {
+      return null;
+    },
+    async mailConnect() {
+      throw new Error(DESKTOP_ONLY_FEATURE);
+    },
+    async mailDisconnect() {},
+    async mailList() {
+      throw new Error(DESKTOP_ONLY_FEATURE);
+    },
+    async mailSend() {
       throw new Error(DESKTOP_ONLY_FEATURE);
     },
   };
