@@ -1,3 +1,4 @@
+import type { ToolAction } from "./tools";
 // Shapes shared by the interface and the Rust core (src-tauri/src/workspace.rs).
 // Keep the field names in sync with the `serde(rename_all = "camelCase")` structs.
 
@@ -63,9 +64,11 @@ export interface Approval {
   decidedAt: number | null;
   file: string | null;
   source?: AiSource | null;
+  /** A connected tool call that runs only when approved. */
+  action?: ToolAction | null;
 }
 
-export type NewApproval = Pick<Approval, "departmentId" | "title" | "reason" | "affects" | "content" | "canUndo"> & { source?: AiSource | null };
+export type NewApproval = Pick<Approval, "departmentId" | "title" | "reason" | "affects" | "content" | "canUndo"> & { source?: AiSource | null; action?: ToolAction | null };
 
 export interface CompanyEvent {
   id: string;

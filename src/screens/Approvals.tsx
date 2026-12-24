@@ -4,6 +4,7 @@ import type { Approval } from "../domain/types";
 import { useStore, waiting } from "../store";
 import { Markdown } from "../ui/Markdown";
 import { t, locale } from "../i18n";
+import "./connections.css";
 
 export function ApprovalsScreen() {
   const { snapshot, decide, go } = useStore();
@@ -155,6 +156,11 @@ export function ApprovalCard({ approval: a, compact, active, editing: editingPro
 
           {editing ? (
             <textarea className="approval-edit" value={text} onChange={(e) => setText(e.target.value)} autoFocus rows={Math.min(20, text.split("\n").length + 2)} aria-label={t("Edit the content")} />
+          ) : a.action ? (
+            <>
+              <p className="small">{t("Approving runs {tool} on “{server}” with these details. You can edit them first.", { tool: a.action.tool, server: a.action.server })}</p>
+              <pre className="approval-content approval-json">{a.content}</pre>
+            </>
           ) : (
             <Markdown className="approval-content" text={a.content} />
           )}

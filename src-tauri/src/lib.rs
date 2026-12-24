@@ -3,6 +3,7 @@ mod clients;
 mod crypt;
 mod finance;
 mod mail;
+mod mcp;
 mod saver;
 mod skills;
 mod social;
@@ -360,8 +361,9 @@ async fn ai_chat(
 /// Emergency stop (PRD X4): cancels every request in flight and refuses new
 /// ones until the user resumes.
 #[tauri::command]
-fn ai_stop(app: AppHandle, ai_state: State<AiState>) -> Result<ai::Status, String> {
+fn ai_stop(app: AppHandle, ai_state: State<AiState>, mcp_state: State<mcp::McpState>) -> Result<ai::Status, String> {
     ai_state.stopped.store(true, Ordering::SeqCst);
+    mcp_state.close_all();
     for h in ai_state.running.lock().map_err(|e| e.to_string())?.drain(..) {
         h.abort();
     }
@@ -984,6 +986,194 @@ async fn mail_send(app: AppHandle, out: mail::Outgoing) -> Result<(), String> {
     Ok(())
 }
 
+// ---------- MCP connections (STRATEGY §5) ----------
+
+#[tauri::command]
+fn mcp_servers(app: AppHandle) -> Result<Vec<mcp::ServerConfig>, String> {
+    Ok(mcp::load_config(&config_dir(&app)?))
+}
+
+/// Saves a connection. Empty environment values keep what the vault has.
+#[tauri::command]
+fn mcp_save_server(app: AppHandle, mcp_state: State<mcp::McpState>, server: mcp::ServerConfig, env: std::collections::HashMap<String, String>) -> Result<Vec<mcp::ServerConfig>, String> {
+    mcp::check(&server)?;
+    let dir = config_dir(&app)?;
+    let mut list = mcp::load_config(&dir);
+    let mut saved_env = mcp::load_env(&server.id);
+    saved_env.retain(|k, _| server.env_keys.contains(k));
+    for (k, v) in env {
+        if !v.is_empty() && server.env_keys.contains(&k) {
+            saved_env.insert(k, v);
+        }
+    }
+    mcp::save_env(&server.id, &saved_env)?;
+    let mut server = server;
+    if let Some(old) = list.iter().find(|s| s.id == server.id) {
+        if server.tools.is_empty() {
+            server.tools = old.tools.clone();
+        }
+        if server.tool_modes.is_empty() {
+            server.tool_modes = old.tool_modes.clone();
+        }
+    }
+    list.retain(|s| s.id != server.id);
+    list.push(server.clone());
+    mcp::save_config(&dir, &list)?;
+    // Restart with the new settings on next use.
+    mcp_state.close(&server.id);
+    Ok(list)
+}
+
+#[tauri::command]
+fn mcp_remove_server(app: AppHandle, mcp_state: State<mcp::McpState>, id: String) -> Result<Vec<mcp::ServerConfig>, String> {
+    let dir = config_dir(&app)?;
+    let mut list = mcp::load_config(&dir);
+    list.retain(|s| s.id != id);
+    mcp::save_config(&dir, &list)?;
+    mcp_state.close(&id);
+    let _ = mcp::save_env(&id, &Default::default());
+    Ok(list)
+}
+
+#[tauri::command]
+fn mcp_set_mode(app: AppHandle, id: String, tool: String, mode: mcp::Mode) -> Result<Vec<mcp::ServerConfig>, String> {
+    let dir = config_dir(&app)?;
+    let mut list = mcp::load_config(&dir);
+    let server = list.iter_mut().find(|s| s.id == id).ok_or("That connection is not there.")?;
+    server.tool_modes.insert(tool, mode);
+    mcp::save_config(&dir, &list)?;
+    Ok(list)
+}
+
+fn mcp_server_cfg(app: &AppHandle, id: &str) -> Result<mcp::ServerConfig, String> {
+    mcp::load_config(&config_dir(app)?).into_iter().find(|s| s.id == id).ok_or_else(|| "That connection is not there.".to_string())
+}
+
+fn mcp_ready(app: &AppHandle) -> Result<(), String> {
+    if app.state::<AiState>().stopped.load(Ordering::Relaxed) {
+        return Err("Everything is stopped. Resume first.".into());
+    }
+    Ok(())
+}
+
+/// Starts the connection and reads its tool list, which is kept for the floors.
+#[tauri::command]
+async fn mcp_tools(app: AppHandle, id: String) -> Result<Vec<mcp::ServerConfig>, String> {
+    mcp_ready(&app)?;
+    let cfg = mcp_server_cfg(&app, &id)?;
+    let st = app.state::<mcp::McpState>().inner().clone();
+    let c = cfg.clone();
+    let tools = blocking(move || st.list_tools(&c)).await?;
+    let dir = config_dir(&app)?;
+    let mut list = mcp::load_config(&dir);
+    if let Some(s) = list.iter_mut().find(|s| s.id == id) {
+        s.tools = tools;
+    }
+    mcp::save_config(&dir, &list)?;
+    if let Ok(ws) = require(&app) {
+        let _ = ws.append_event("mcp_connected", None, &format!("Connection “{}” is ready", cfg.name));
+    }
+    Ok(list)
+}
+
+/// A floor uses a tool the owner set to run by itself. Anything else is refused here.
+#[tauri::command]
+async fn mcp_call(app: AppHandle, server: String, tool: String, args: serde_json::Value, department_id: Option<String>) -> Result<String, String> {
+    mcp_ready(&app)?;
+    let cfg = mcp_server_cfg(&app, &server)?;
+    if !cfg.enabled || cfg.mode(&tool) != mcp::Mode::Auto {
+        return Err("That tool needs your approval first.".into());
+    }
+    let st = app.state::<mcp::McpState>().inner().clone();
+    let (c, t) = (cfg.clone(), tool.clone());
+    let res = blocking(move || st.call(&c, &t, args)).await;
+    if let Ok(ws) = require(&app) {
+        let what = if res.is_ok() { "Used" } else { "Tried" };
+        let _ = ws.append_event("mcp_call", department_id.as_deref(), &format!("{what} {} / {tool} (runs by itself)", cfg.name));
+    }
+    res
+}
+
+/// Approving a tool call: runs it first, then records the decision, so a
+/// failed call stays on the desk.
+#[tauri::command]
+async fn mcp_approve(app: AppHandle, id: String, edited: Option<String>) -> Result<Snapshot, String> {
+    mcp_ready(&app)?;
+    let ws = require(&app)?;
+    let st = ws.load_state()?;
+    let a = st.approvals.iter().find(|a| a.id == id).ok_or("That approval is not there.")?;
+    if a.status != workspace::ApprovalStatus::Waiting {
+        return Err("That was already decided.".into());
+    }
+    let action = a.action.clone().ok_or("This approval has no tool call.")?;
+    let args = match edited.as_deref() {
+        Some(text) => serde_json::from_str(text).map_err(|_| "The edited text must stay valid JSON.".to_string())?,
+        None => action.args.clone(),
+    };
+    let cfg = mcp_server_cfg(&app, &action.server)?;
+    if cfg.mode(&action.tool) == mcp::Mode::Off || !cfg.enabled {
+        return Err("That tool is turned off in Settings → Connections.".into());
+    }
+    let mcp_st = app.state::<mcp::McpState>().inner().clone();
+    let (c, t, a2) = (cfg.clone(), action.tool.clone(), args.clone());
+    let result = blocking(move || mcp_st.call(&c, &t, a2)).await;
+    let dept = a.department_id.clone();
+    match result {
+        Ok(text) => {
+            let state = app.state::<AppState>();
+            let _guard = state.lock.lock().map_err(|e| e.to_string())?;
+            let pretty = serde_json::to_string_pretty(&args).unwrap_or_default();
+            ws.decide(&id, true, Some(format!("{pretty}\n\nResult:\n\n{}", mcp::clip(&text, 4000))))?;
+            ws.append_event("mcp_call", Some(&dept), &format!("Used {} / {} (approved by you)", cfg.name, action.tool))?;
+            ws.snapshot()
+        }
+        Err(e) => {
+            let _ = ws.append_event("mcp_call", Some(&dept), &format!("Tried {} / {} after your approval: it failed", cfg.name, action.tool));
+            Err(e)
+        }
+    }
+}
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct McpServerStatus {
+    on: bool,
+    exe: String,
+    snippet: String,
+    claude_path: Option<String>,
+    claude_has_it: bool,
+}
+
+#[tauri::command]
+fn mcp_server_status(app: AppHandle) -> Result<McpServerStatus, String> {
+    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    let claude = mcp::claude_config_path();
+    Ok(McpServerStatus {
+        on: mcp::server_on(&config_dir(&app)?),
+        snippet: serde_json::to_string_pretty(&serde_json::json!({ "mcpServers": { "nexart-hq": mcp::server_entry(&exe) } })).unwrap_or_default(),
+        exe: exe.to_string_lossy().into_owned(),
+        claude_has_it: claude.as_deref().is_some_and(mcp::claude_has_it),
+        claude_path: claude.map(|p| p.to_string_lossy().into_owned()),
+    })
+}
+
+#[tauri::command]
+fn mcp_server_set(app: AppHandle, on: bool) -> Result<McpServerStatus, String> {
+    mcp::set_server(&config_dir(&app)?, on)?;
+    if let Ok(ws) = require(&app) {
+        let _ = ws.append_event("mcp_server", None, if on { "Outside AI apps may now read the company and add drafts over MCP" } else { "The MCP connection for outside apps was turned off" });
+    }
+    mcp_server_status(app)
+}
+
+#[tauri::command]
+fn mcp_claude_add(app: AppHandle) -> Result<McpServerStatus, String> {
+    let path = mcp::claude_config_path().ok_or("Could not find where Claude Desktop keeps its settings.")?;
+    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    mcp::add_to_claude(&path, &exe)?;
+    mcp_server_status(app)
+}
+
 // ---------- password lock (PRD X9) ----------
 
 #[derive(serde::Serialize)]
@@ -1092,6 +1282,11 @@ fn reveal(app: AppHandle, relative: Option<String>) -> Result<(), String> {
         .map_err(|e| e.to_string())
 }
 
+/// `nexart-hq --mcp`: the MCP server for outside AI apps, without a window.
+pub fn mcp_serve() {
+    mcp::serve();
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -1113,6 +1308,7 @@ pub fn run() {
             }
         })
         .manage(AiState::new())
+        .manage(mcp::McpState::default())
         .invoke_handler(tauri::generate_handler![
             load_company,
             create_company,
@@ -1176,6 +1372,16 @@ pub fn run() {
             mail_disconnect,
             mail_list,
             mail_send,
+            mcp_servers,
+            mcp_save_server,
+            mcp_remove_server,
+            mcp_set_mode,
+            mcp_tools,
+            mcp_call,
+            mcp_approve,
+            mcp_server_status,
+            mcp_server_set,
+            mcp_claude_add,
             tray::tray_set
         ])
         .build(tauri::generate_context!())

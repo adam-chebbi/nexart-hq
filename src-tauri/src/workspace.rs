@@ -78,6 +78,18 @@ pub struct Approval {
     /// Set when an AI provider prepared it, so the user sees that data left the computer (PRD A8).
     #[serde(default)]
     pub source: Option<AiSource>,
+    /// A tool call that runs only when the owner approves (MCP writes).
+    #[serde(default)]
+    pub action: Option<ToolAction>,
+}
+
+/// One call to a connected tool, waiting for the owner.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ToolAction {
+    pub server: String,
+    pub tool: String,
+    pub args: Value,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -135,6 +147,8 @@ pub struct NewApproval {
     pub can_undo: bool,
     #[serde(default)]
     pub source: Option<AiSource>,
+    #[serde(default)]
+    pub action: Option<ToolAction>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -312,6 +326,7 @@ impl Workspace {
                 decided_at: None,
                 file: None,
                 source: a.source,
+                action: a.action,
             })
             .collect::<Vec<_>>();
 
@@ -484,6 +499,7 @@ impl Workspace {
             decided_at: None,
             file: None,
             source: a.source,
+            action: a.action,
         };
         let (dept, title) = (approval.department_id.clone(), approval.title.clone());
         state.approvals.push(approval);
@@ -584,6 +600,7 @@ mod tests {
                 content: "Mon: behind the scenes".into(),
                 can_undo: true,
                 source: None,
+                action: None,
             }],
         }
     }
@@ -636,6 +653,7 @@ mod tests {
             content: "Text".into(),
             can_undo: true,
             source: Some(AiSource { provider: "openrouter".into(), model: "x".into(), input_tokens: Some(1000), output_tokens: Some(200) }),
+            action: None,
         })
         .unwrap();
         let snap = ws.snapshot().unwrap();
@@ -644,9 +662,9 @@ mod tests {
         assert!(snap.events.iter().any(|e| e.kind == "ai_call" && e.summary.contains("1200 tokens")));
         assert!(snap.brief.starts_with("# Lumina"));
         // A floor that does not exist is refused.
-        let mut bad = NewApproval { department_id: "legal".into(), title: "x".into(), reason: "".into(), affects: "".into(), content: "".into(), can_undo: true, source: None };
+        let mut bad = NewApproval { department_id: "legal".into(), title: "x".into(), reason: "".into(), affects: "".into(), content: "".into(), can_undo: true, source: None, action: None };
         assert!(ws.add_draft(bad).is_err());
-        bad = NewApproval { department_id: "marketing".into(), title: "y".into(), reason: "".into(), affects: "".into(), content: "".into(), can_undo: true, source: None };
+        bad = NewApproval { department_id: "marketing".into(), title: "y".into(), reason: "".into(), affects: "".into(), content: "".into(), can_undo: true, source: None, action: None };
         assert!(ws.add_draft(bad).is_ok());
         fs::remove_dir_all(root).unwrap();
     }

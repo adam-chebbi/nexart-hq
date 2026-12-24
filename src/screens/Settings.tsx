@@ -6,6 +6,8 @@ import type { LockStatus, UpdateInfo } from "../domain/types";
 import { Markdown } from "../ui/Markdown";
 import { openLink } from "../ui/links";
 import "./settings.css";
+import "./money.css";
+import { Connections } from "./Connections";
 import { report } from "../ui/report";
 import { getPrefs, notify, setPrefs, type CompanionPrefs } from "../ui/companion";
 import { getAutoUpdate, setAutoUpdate } from "../ui/UpdatePopup";
@@ -78,6 +80,7 @@ export function SettingsScreen() {
 
       {open && <ProviderPanel key={open} info={providerInfo(open)} />}
 
+      <Connections />
       <Language />
       <Security />
       <Backups />

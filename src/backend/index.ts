@@ -1,3 +1,4 @@
+import type { McpServer, McpServerStatus, ToolMode } from "../domain/tools";
 // One door to the company data. In the desktop app every call goes to the
 // Rust core, which owns the files and the event log. In a plain browser
 // (`pnpm dev`, for interface work only) a small local copy follows the same
@@ -146,6 +147,20 @@ export interface Backend {
   mailList(limit?: number): Promise<MailMessage[]>;
   /** Sends exactly this text. Only call it after the owner pressed Send. */
   mailSend(out: MailOutgoing): Promise<void>;
+  mcpServers(): Promise<McpServer[]>;
+  /** Empty values in env keep what the vault already has. */
+  mcpSaveServer(server: McpServer, env: Record<string, string>): Promise<McpServer[]>;
+  mcpRemoveServer(id: string): Promise<McpServer[]>;
+  mcpSetMode(id: string, tool: string, mode: ToolMode): Promise<McpServer[]>;
+  /** Starts the connection and reads its tools. */
+  mcpTools(id: string): Promise<McpServer[]>;
+  /** Only for tools set to run by themselves; the core refuses the rest. */
+  mcpCall(server: string, tool: string, args: Record<string, unknown>, departmentId?: DepartmentId): Promise<string>;
+  /** Runs an approved tool call, then records the approval. */
+  mcpApprove(id: string, edited?: string): Promise<Snapshot>;
+  mcpServerStatus(): Promise<McpServerStatus>;
+  mcpServerSet(on: boolean): Promise<McpServerStatus>;
+  mcpClaudeAdd(): Promise<McpServerStatus>;
 }
 
 const desktop: Backend = {
@@ -213,6 +228,16 @@ const desktop: Backend = {
   mailDisconnect: () => invoke("mail_disconnect"),
   mailList: (limit) => invoke<MailMessage[]>("mail_list", { limit: limit ?? null }),
   mailSend: (out) => invoke("mail_send", { out }),
+  mcpServers: () => invoke<McpServer[]>("mcp_servers"),
+  mcpSaveServer: (server, env) => invoke<McpServer[]>("mcp_save_server", { server, env }),
+  mcpRemoveServer: (id) => invoke<McpServer[]>("mcp_remove_server", { id }),
+  mcpSetMode: (id, tool, mode) => invoke<McpServer[]>("mcp_set_mode", { id, tool, mode }),
+  mcpTools: (id) => invoke<McpServer[]>("mcp_tools", { id }),
+  mcpCall: (server, tool, args, departmentId) => invoke<string>("mcp_call", { server, tool, args, departmentId: departmentId ?? null }),
+  mcpApprove: (id, edited) => invoke<Snapshot>("mcp_approve", { id, edited: edited ?? null }),
+  mcpServerStatus: () => invoke<McpServerStatus>("mcp_server_status"),
+  mcpServerSet: (on) => invoke<McpServerStatus>("mcp_server_set", { on }),
+  mcpClaudeAdd: () => invoke<McpServerStatus>("mcp_claude_add"),
 };
 
 const CATALOG = (catalogFile as { skills: CatalogSkill[] }).skills;
@@ -576,6 +601,36 @@ function browserBackend(): Backend {
       throw new Error(DESKTOP_ONLY_FEATURE);
     },
     async mailSend() {
+      throw new Error(DESKTOP_ONLY_FEATURE);
+    },
+    async mcpServers() {
+      return [];
+    },
+    async mcpSaveServer() {
+      throw new Error(DESKTOP_ONLY_FEATURE);
+    },
+    async mcpRemoveServer() {
+      return [];
+    },
+    async mcpSetMode() {
+      throw new Error(DESKTOP_ONLY_FEATURE);
+    },
+    async mcpTools() {
+      throw new Error(DESKTOP_ONLY_FEATURE);
+    },
+    async mcpCall() {
+      throw new Error(DESKTOP_ONLY_FEATURE);
+    },
+    async mcpApprove() {
+      throw new Error(DESKTOP_ONLY_FEATURE);
+    },
+    async mcpServerStatus() {
+      throw new Error(DESKTOP_ONLY_FEATURE);
+    },
+    async mcpServerSet() {
+      throw new Error(DESKTOP_ONLY_FEATURE);
+    },
+    async mcpClaudeAdd() {
       throw new Error(DESKTOP_ONLY_FEATURE);
     },
   };

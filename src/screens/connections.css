@@ -1,0 +1,79 @@
+.connections {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.conn {
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.conn-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.conn-head code {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 340px;
+}
+.conn-tools td {
+  vertical-align: top;
+}
+.conn-tools .badge {
+  margin-left: 6px;
+}
+.conn-mode {
+  width: 160px;
+  text-align: right;
+}
+.conn-sub {
+  margin: 4px 0 0;
+}
+.conn-presets {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 8px;
+}
+.conn-preset {
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  cursor: pointer;
+  color: inherit;
+}
+.conn-preset:hover {
+  border-color: var(--sunrise);
+}
+.conn-form {
+  border: 1px dashed var(--line);
+  border-radius: var(--radius);
+  padding: 10px 12px;
+}
+.conn-serve {
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.conn-snippet {
+  margin: 0;
+  padding: 10px;
+  background: var(--raised);
+  border-radius: var(--radius);
+  overflow-x: auto;
+}
+.approval-json {
+  white-space: pre-wrap;
+  font-family: var(--mono, ui-monospace, monospace);
+  font-size: 13px;
+}

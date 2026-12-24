@@ -26,6 +26,8 @@ export interface PromptExtras {
   active?: { title: string; body: string } | null;
   /** A short note from the floor that worked on this before (PRD D3). */
   handoff?: string | null;
+  /** The one-line-per-tool index of connected tools (domain/tools.ts). */
+  tools?: string;
 }
 
 export function systemPrompt(brief: string, dept: Department, extras: PromptExtras = {}): string {
@@ -41,6 +43,9 @@ export function systemPrompt(brief: string, dept: Department, extras: PromptExtr
   // Stable part first, so providers can reuse it; what changes per request comes last.
   if (extras.skills?.length) {
     parts.push("", "--- SKILLS ON THIS FLOOR ---", ...extras.skills.map((k) => `- ${k.title}: ${k.description}`));
+  }
+  if (extras.tools) {
+    parts.push("", "--- CONNECTED TOOLS ---", extras.tools);
   }
   if (extras.active) {
     parts.push("", `--- SKILL TO USE NOW: ${extras.active.title} ---`, extras.active.body.trim());

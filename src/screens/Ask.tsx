@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { backend, type ChatReply } from "../backend";
+import { backend, type ChatMessage, type ChatReply } from "../backend";
+import { parseToolCall, resultMessage, toolIndex, usableTools, type McpServer } from "../domain/tools";
 import { DEPARTMENTS } from "../domain/departments";
 import { draftTitle, estimateTokens, handoffNote, matchSkill, routeAll, systemPrompt } from "../domain/prompts";
 import { allowedUnderFreeOnly, providerInfo } from "../domain/providers";
@@ -15,7 +16,13 @@ interface Step {
   dept: DepartmentId;
   skill: string | null;
   reply: ChatReply;
+  /** Connected tools the floor used, in order. */
+  used: string[];
+  /** A tool call put on the Approvals desk instead of running. */
+  waiting: string | null;
 }
+
+const MAX_TOOL_ROUNDS = 3;
 
 /**
  * "Ask your company": one request, prepared by the right floor (or a short
@@ -30,11 +37,13 @@ export function AskPanel() {
   const [steps, setSteps] = useState<Step[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [catalog, setCatalog] = useState<CatalogSkill[]>([]);
+  const [servers, setServers] = useState<McpServer[]>([]);
   const input = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
     input.current?.focus();
     backend.skillsCatalog().then(setCatalog, () => setCatalog([]));
+    backend.mcpServers().then(setServers, () => setServers([]));
   }, []);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && openAsk(null);
@@ -71,18 +80,54 @@ export function AskPanel() {
         const match = matchSkill(text, skills);
         const body = match ? await backend.skillRead(match.id).catch(() => null) : null;
         const handoff = previous ? handoffNote(previous.name, previous.text) : null;
-        const system = systemPrompt(snapshot.brief, floor, { skills, active: match && body ? { title: match.title, body } : null, handoff });
+        const refs = usableTools(servers);
+        const system = systemPrompt(snapshot.brief, floor, { skills, active: match && body ? { title: match.title, body } : null, handoff, tools: toolIndex(refs) });
         // Without the saver: every skill in full and the whole previous answer.
         const allSkills = skills.reduce((n, k) => n + (catalog.find((c) => c.id === k.id)?.bytes ?? 0), 0);
         const baseline =
           estimateTokens(systemPrompt(snapshot.brief, floor, { handoff: previous?.text ?? null })) + Math.ceil(allSkills / 4) + estimateTokens(text);
-        const reply = await backend.aiChat(
-          { provider: provider!.id, model: ai!.model!, system, messages: [{ role: "user", content: text.trim() }] },
-          id,
-          baseline,
-          fresh,
-        );
-        done.push({ dept: id, skill: match?.title ?? null, reply });
+        const messages: ChatMessage[] = [{ role: "user", content: text.trim() }];
+        const used: string[] = [];
+        let waiting: string | null = null;
+        let reply = await backend.aiChat({ provider: provider!.id, model: ai!.model!, system, messages }, id, baseline, fresh);
+        // The floor may ask for a connected tool: reads run, anything else waits for the owner.
+        for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {
+          const call = parseToolCall(reply.text);
+          if (!call) break;
+          messages.push({ role: "assistant", content: reply.text });
+          if ("error" in call) {
+            messages.push({ role: "user", content: `TOOL ERROR: ${call.error}` });
+          } else {
+            const ref = refs.find((r) => r.server.id === call.server && r.tool.name === call.tool);
+            const label = ref ? `${ref.server.name} / ${call.tool}` : `${call.server}/${call.tool}`;
+            if (!ref) {
+              messages.push({ role: "user", content: `TOOL ERROR: there is no tool ${call.server}/${call.tool}. Answer without it.` });
+            } else if (ref.mode === "ask") {
+              await addDraft({
+                departmentId: id,
+                title: t("Use {tool}", { tool: label }).slice(0, 140),
+                reason: t("{floor} wants to use it for: \"{text}\"", { floor: t(floor.name), text: text.trim().slice(0, 140) }),
+                affects: t("Whatever {tool} changes. Check the details below.", { tool: label }),
+                content: JSON.stringify(call.args, null, 2),
+                canUndo: false,
+                action: { server: call.server, tool: call.tool, args: call.args },
+              });
+              waiting = label;
+              reply = { ...reply, text: t("This needs a tool that changes things: **{tool}**. It is on the Approvals desk; approve it there to run it.", { tool: label }) };
+              break;
+            } else {
+              try {
+                const result = await backend.mcpCall(call.server, call.tool, call.args, id);
+                messages.push({ role: "user", content: resultMessage(call, result) });
+                used.push(label);
+              } catch (e) {
+                messages.push({ role: "user", content: `TOOL ERROR: ${e instanceof Error ? e.message : String(e)}. Answer without it.` });
+              }
+            }
+          }
+          reply = await backend.aiChat({ provider: provider!.id, model: ai!.model!, system, messages: [...messages] }, id, baseline, fresh);
+        }
+        done.push({ dept: id, skill: match?.title ?? null, reply, used, waiting });
         setSteps([...done]);
         previous = { name: floor.name, text: reply.text };
       }
@@ -98,7 +143,7 @@ export function AskPanel() {
   };
 
   const keep = async () => {
-    for (const s of steps) {
+    for (const s of steps.filter((x) => !x.waiting)) {
       await addDraft({
         departmentId: s.dept,
         title: draftTitle(text, s.reply.text),
@@ -196,6 +241,7 @@ export function AskPanel() {
         {ready && !steps.length && !busy && (
           <p className="muted small ask-privacy">
             {t("Sends the Company Brief, the floor charter, a one-line list of its skills (the full text of only the matching one) and your request to {name}. Nothing is published or sent anywhere else.", { name: provider!.name })}
+            {usableTools(servers).length > 0 && <> {t("Connected tools are listed in one line each; results of tools the floor uses are sent too.")}</>}
           </p>
         )}
 
@@ -212,6 +258,7 @@ export function AskPanel() {
             <p className="muted small">
               {s.skill ? t("Prepared by {lead} with the skill “{skill}”", { lead: t(DEPARTMENTS[s.dept].lead), skill: s.skill }) : t("Prepared by {lead}", { lead: t(DEPARTMENTS[s.dept].lead) })} · {providerInfo(s.reply.provider).name} · {s.reply.model} · {tokens(s.reply)}
               {s.reply.cached ? " · nothing left this computer" : " · the request left this computer"}
+              {s.used.length > 0 && <> · {t("used {tools}", { tools: s.used.join(", ") })}</>}
             </p>
           </div>
         ))}

@@ -190,7 +190,9 @@ export const useStore = create<Store>((set, get) => ({
   },
   async decide(id, approve, edited) {
     try {
-      set({ snapshot: await backend.decide(id, approve, edited) });
+      const a = get().snapshot?.state.approvals.find((x) => x.id === id);
+      // A connected tool call runs first; if it fails, it stays on the desk.
+      set({ snapshot: a?.action && approve ? await backend.mcpApprove(id, edited) : await backend.decide(id, approve, edited) });
     } catch (e) {
       set({ error: message(e) });
     }
