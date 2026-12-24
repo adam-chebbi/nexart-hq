@@ -17,7 +17,7 @@ import { MoneyScreen } from "./Money";
 import { InboxScreen } from "./Inbox";
 import { NAV, PLACES, placeOf, type Place } from "./nav";
 import { ConnectionsScreen } from "./Connections";
-import { ConfirmHost, Icon, Menu, Modal, Tabs, ToastHost, useFocusTrap, type MenuItem } from "../design/kit";
+import { ConfirmHost, Icon, Menu, Modal, Overlay, Tabs, ToastHost, useFocusTrap, type MenuItem } from "../design/kit";
 import { warnings } from "../domain/finance";
 import { QuickAiSetup } from "./QuickAiSetup";
 import { useCompanion } from "../ui/companion";
@@ -375,7 +375,7 @@ function CommandPalette({ onClose, onKeys }: { onClose(): void; onKeys(): void }
   };
 
   return (
-    <div className="overlay overlay-top" onMouseDown={onClose}>
+    <Overlay className="overlay-top" onDismiss={onClose}>
       <div ref={box} className="palette" role="dialog" aria-modal="true" aria-label={t("Ask or jump")} onMouseDown={(e) => e.stopPropagation()}>
         <input
           ref={input}
@@ -403,7 +403,7 @@ function CommandPalette({ onClose, onKeys }: { onClose(): void; onKeys(): void }
 
         </ul>
       </div>
-    </div>
+    </Overlay>
   );
 }
 

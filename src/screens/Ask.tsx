@@ -7,7 +7,7 @@ import { allowedUnderFreeOnly, providerInfo, type ProviderId } from "../domain/p
 import type { CatalogSkill, DepartmentId } from "../domain/types";
 import { floors, skillsFor, useStore } from "../store";
 import { Markdown } from "../ui/Markdown";
-import { Alert, Pill, Tabs, confirmAction, useFocusTrap } from "../design/kit";
+import { Alert, Overlay, Pill, Tabs, confirmAction, useFocusTrap } from "../design/kit";
 import { t, locale } from "../i18n";
 
 // Known messages are translated; others (from providers or the system) are shown as they come.
@@ -242,7 +242,7 @@ export function AskPanel() {
     r.cached ? t("saved copy, 0 tokens") : r.inputTokens != null && r.outputTokens != null ? t("{n} tokens", { n: (r.inputTokens + r.outputTokens).toLocaleString(locale()) }) : t("tokens not reported");
 
   return (
-    <div className="overlay overlay-top" onMouseDown={close}>
+    <Overlay className="overlay-top" onDismiss={close}>
       <div ref={box} className="ask-panel modal" role="dialog" aria-modal="true" aria-label={t("Ask your company")} onMouseDown={(e) => e.stopPropagation()}>
         <header className="ask-head">
           <h2 className="title">{t("Ask your company")}</h2>
@@ -414,6 +414,6 @@ export function AskPanel() {
           </div>
         )}
       </div>
-    </div>
+    </Overlay>
   );
 }

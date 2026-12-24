@@ -664,6 +664,7 @@ td.table-actions > .btn + .btn {
 .modal {
   width: min(var(--dialog-md), 100%);
   max-height: calc(100vh - var(--space-8));
+  max-height: calc(100dvh - var(--space-8));
   overflow: auto;
   padding: var(--space-5) var(--space-6);
   background: var(--color-surface);
@@ -679,6 +680,14 @@ td.table-actions > .btn + .btn {
   width: min(var(--dialog-lg), 100%);
 }
 .modal-head {
+  /* The title and close button stay in view while a long dialog scrolls. */
+  position: sticky;
+  top: calc(-1 * var(--space-5));
+  z-index: 1;
+  margin-top: calc(-1 * var(--space-5));
+  padding-top: var(--space-5);
+  padding-bottom: var(--space-2);
+  background: var(--color-surface);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -690,6 +699,7 @@ td.table-actions > .btn + .btn {
 }
 .modal-foot {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: var(--space-2);
   margin-top: var(--space-5);
@@ -745,7 +755,7 @@ td.table-actions > .btn + .btn {
 
 /* Command palette */
 .palette {
-  width: min(580px, 92vw);
+  width: min(var(--dialog-md), 92vw);
   max-height: 60vh;
   display: flex;
   flex-direction: column;

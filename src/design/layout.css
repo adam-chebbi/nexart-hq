@@ -233,6 +233,11 @@
 }
 .page > * {
   max-width: var(--content-max);
+  /* Centred in a wide or fullscreen window instead of hugging the left edge. */
+  margin-inline: auto;
+}
+.page > .alert {
+  margin-bottom: var(--space-4);
 }
 /* Wide page: tables, calendars, split views. */
 .page.page-wide > * {
@@ -304,9 +309,40 @@
     grid-template-columns: 1fr;
   }
 }
-/* Large monitors: more room for wide pages, same reading width. */
+/* Large monitors and fullscreen: more room for wide pages and dialogs,
+   same comfortable reading width. */
 @media (min-width: 1680px) {
   :root {
     --content-wide: 1480px;
+    --dialog-sm: 520px;
+    --dialog-md: 720px;
+    --dialog-lg: 920px;
+    --drawer-w: 500px;
+  }
+}
+@media (min-width: 2200px) {
+  :root {
+    --content-max: 1200px;
+    --content-wide: 1760px;
+    --dialog-md: 800px;
+    --dialog-lg: 1040px;
+  }
+}
+/* Short windows: dialogs use the height they have. */
+@media (max-height: 720px) {
+  .overlay {
+    padding: var(--space-2);
+  }
+  .overlay-top {
+    padding-top: 6vh;
+  }
+  .modal {
+    max-height: calc(100dvh - var(--space-4));
+    padding: var(--space-4) var(--space-5);
+  }
+  .modal-head {
+    top: calc(-1 * var(--space-4));
+    margin-top: calc(-1 * var(--space-4));
+    padding-top: var(--space-4);
   }
 }

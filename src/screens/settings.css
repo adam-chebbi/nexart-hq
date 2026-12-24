@@ -1,6 +1,3 @@
-.settings {
-  max-width: var(--content-max);
-}
 .ai-active {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 300px;

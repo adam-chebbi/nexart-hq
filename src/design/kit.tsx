@@ -2,6 +2,7 @@
 // Styles: src/design/*.css. Rules and examples: design-system/components/*.md.
 
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode, type RefObject } from "react";
+import { createPortal } from "react-dom";
 import { create } from "zustand";
 import { t } from "../i18n";
 import { Icon, type IconName } from "./icons";
@@ -192,7 +193,7 @@ export function ConfirmHost() {
     open.resolve(ok);
   };
   return (
-    <div className="overlay" onMouseDown={() => done(false)}>
+    <Overlay onDismiss={() => done(false)}>
       <div
         ref={box}
         className="modal modal-sm confirm"
@@ -227,7 +228,7 @@ export function ConfirmHost() {
           </button>
         </div>
       </div>
-    </div>
+    </Overlay>
   );
 }
 
@@ -289,12 +290,27 @@ export function Stat({ label, value, note, needs }: { label: string; value: Reac
  * The one dialog. Esc and the backdrop close it, Tab stays inside, focus goes
  * back where it was. `foot` holds the buttons, main action last.
  */
+/**
+ * Every dialog renders at the top of the document, never inside a page.
+ * Pages are size containers (container queries), and a container traps
+ * position: fixed, so a dialog opened from a page would be squeezed into
+ * that page instead of covering the window.
+ */
+export function Overlay({ children, className = "", onDismiss }: { children: ReactNode; className?: string; onDismiss(): void }) {
+  return createPortal(
+    <div className={`overlay ${className}`} onMouseDown={onDismiss}>
+      {children}
+    </div>,
+    document.body,
+  );
+}
+
 export function Modal({ title, onClose, children, foot, size = "md", className = "", role = "dialog" }: { title: ReactNode; onClose(): void; children: ReactNode; foot?: ReactNode; size?: "sm" | "md" | "lg"; className?: string; role?: "dialog" | "alertdialog" }) {
   const box = useRef<HTMLDivElement>(null);
   const id = useRef(`modal-${Math.random().toString(36).slice(2, 8)}`).current;
   useFocusTrap(box);
   return (
-    <div className="overlay" onMouseDown={onClose}>
+    <Overlay onDismiss={onClose}>
       <div
         ref={box}
         className={`modal ${size === "md" ? "" : `modal-${size}`} ${className}`}
@@ -320,7 +336,7 @@ export function Modal({ title, onClose, children, foot, size = "md", className =
         {children}
         {foot && <div className="modal-foot">{foot}</div>}
       </div>
-    </div>
+    </Overlay>
   );
 }
 
@@ -421,7 +437,8 @@ export function useContextMenu(items: () => MenuItem[], label: string) {
       }
     },
   };
-  const menu = at ? <Menu items={items()} label={label} onClose={() => setAt(null)} className="menu-fixed" style={{ left: at.x, top: at.y }} /> : null;
+  // Portalled for the same reason as dialogs: window coordinates must mean the window.
+  const menu = at ? createPortal(<Menu items={items()} label={label} onClose={() => setAt(null)} className="menu-fixed" style={{ left: at.x, top: at.y }} />, document.body) : null;
   return { bind, menu };
 }
 
