@@ -1,5 +1,5 @@
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
-import { STATE_LABEL } from "./labels";
+import { STATE_LABEL, STATE_TONE } from "./labels";
 import { backend } from "../backend";
 import { FLOOR_ORDER, TRUST_HELP, TRUST_NAMES, buildCustom, buildDepartment, spec } from "../domain/departments";
 import { FLOOR_PROMPT, kindLabel, parseFloor, proposeFloor } from "../domain/floors";
@@ -9,15 +9,13 @@ import { milestones } from "../domain/report";
 import { agentState, approvalsFor, floors as floorsOf, skillsFor, useStore, waiting, type AgentState } from "../store";
 import { useTheme } from "../ui/brand";
 import { ApprovalCard } from "./Approvals";
-import { Alert, Field, FormGrid, Icon, Modal, Pill, confirmAction, toast, type Tone } from "../design/kit";
+import { Alert, Field, FormGrid, Icon, Modal, Pill, confirmAction, toast } from "../design/kit";
 import { t, tn, locale } from "../i18n";
 
 // The 3D scene is the heaviest part of the app; load it only when shown (PRD 17.1).
 const TowerScene = lazy(() => import("../tower/TowerScene").then((m) => ({ default: m.TowerScene })));
 
 
-/** Sunrise only for "needs you" (PRD 9.4). */
-const STATE_TONE: Record<AgentState, Tone> = { working: "info", waiting: "accent", blocked: "error", done: "success", resting: "neutral", paused: "neutral" };
 
 function useReducedMotion() {
   const [reduced, setReduced] = useState(() => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false);

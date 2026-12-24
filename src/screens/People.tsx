@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { KINDS, STATE_LABEL } from "./labels";
+import { KINDS, STATE_LABEL, STATE_TONE } from "./labels";
 import { backend } from "../backend";
 import { TRUST_NAMES } from "../domain/departments";
 import type { Person, PersonKind } from "../domain/types";
@@ -49,7 +49,7 @@ export function PeopleScreen() {
                   {f.id === "board" ? t("You decide here.") : t("Level {n}, {name}", { n: f.trust ?? 1, name: t(TRUST_NAMES[f.trust ?? 1]) })} · {(snapshot.memory?.[f.id] ?? []).length} {t("memory lines")}
                 </p>
               </div>
-              <Pill tone={f.paused ? "neutral" : "info"}>{t(STATE_LABEL[agentState(snapshot, f.id, working, blocked)])}</Pill>
+              <Pill tone={STATE_TONE[agentState(snapshot, f.id, working, blocked)]}>{t(STATE_LABEL[agentState(snapshot, f.id, working, blocked)])}</Pill>
               <button className="btn btn-small" onClick={() => selectFloor(f.id, true)}>
                 {t("Visit")}
               </button>

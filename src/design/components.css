@@ -184,8 +184,12 @@
 .settings-block {
   margin-top: var(--space-5);
 }
-.settings-block:first-of-type {
+.settings-block:first-child {
   margin-top: 0;
+}
+/* Inside a settings card, each line keeps a gap from the one above. */
+.settings-block > * + * {
+  margin-top: var(--space-3);
 }
 .note {
   padding: var(--space-2) var(--space-3);

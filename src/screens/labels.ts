@@ -2,6 +2,10 @@
 // so the translation check can read them.
 import type { AgentState } from "../store";
 import type { PersonKind, TaskStatus } from "../domain/types";
+import type { Tone } from "../design/kit";
+
+/** One colour per state everywhere; sunrise only for "needs you" (PRD 9.4). */
+export const STATE_TONE: Record<AgentState, Tone> = { working: "info", waiting: "accent", blocked: "error", done: "success", resting: "neutral", paused: "neutral" };
 
 export const STATE_LABEL: Record<AgentState, string> = {
   working: "Working",

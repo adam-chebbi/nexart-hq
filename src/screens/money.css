@@ -12,6 +12,9 @@
   padding: var(--space-4) var(--space-5);
   margin-bottom: var(--space-4);
 }
+.money-editor > header {
+  margin-bottom: var(--space-3);
+}
 .money-lines {
   margin: var(--space-3) 0 var(--space-2);
 }

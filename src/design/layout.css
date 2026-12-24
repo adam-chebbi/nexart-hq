@@ -226,22 +226,40 @@
 /* ================= Page templates ================= */
 /* Reading page: forms, settings, lists of cards. */
 .page {
+  --page-max: var(--content-max);
   height: 100%;
   overflow: auto;
-  padding: var(--page-pad-y) var(--page-pad-x) var(--space-12);
+  /* In a wide or fullscreen window the column is centred by the padding,
+     so everything inside keeps one left edge. */
+  padding: var(--page-pad-y) max(var(--page-pad-x), calc((100% - var(--page-max)) / 2)) var(--space-12);
   container-type: inline-size;
 }
 .page > * {
-  max-width: var(--content-max);
-  /* Centred in a wide or fullscreen window instead of hugging the left edge. */
-  margin-inline: auto;
+  max-width: var(--page-max);
 }
 .page > .alert {
   margin-bottom: var(--space-4);
 }
+/* Vertical rhythm: every block on a page keeps a gap from the one above.
+   Margins collapse, so a block that asks for more space still gets it,
+   and screen styles (loaded later) can set their own. */
+.page > * + * {
+  margin-top: var(--space-4);
+}
+.page > * + section,
+.page > section + * {
+  margin-top: var(--space-6);
+}
+.page > .page-head + * {
+  margin-top: 0;
+}
+/* A row of sub-tabs always stands clear of what it switches. */
+.page .kit-tabs + * {
+  margin-top: var(--space-4);
+}
 /* Wide page: tables, calendars, split views. */
-.page.page-wide > * {
-  max-width: var(--content-wide);
+.page.page-wide {
+  --page-max: var(--content-wide);
 }
 .page-head {
   display: flex;

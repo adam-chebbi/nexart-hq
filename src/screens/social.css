@@ -5,6 +5,21 @@
   margin: var(--space-2) 0 var(--space-3);
   flex-wrap: wrap;
 }
+/* Filters in a toolbar take their own width, not the whole row. */
+.week-bar > input,
+.week-bar > select,
+.week-bar > label > select {
+  width: auto;
+}
+.week-bar > .store-search {
+  flex: 1 1 220px;
+  max-width: 360px;
+}
+.week-bar > label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
 
 .calendar {
   display: grid;

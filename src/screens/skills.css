@@ -104,7 +104,7 @@
   gap: var(--space-3);
   margin-top: var(--space-3);
 }
-.budget-row input {
+.budget-row input:not([type="radio"]):not([type="checkbox"]) {
   width: 140px;
 }
 .store-search {
