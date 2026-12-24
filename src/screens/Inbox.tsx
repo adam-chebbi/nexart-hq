@@ -7,8 +7,10 @@ import { providerInfo } from "../domain/providers";
 import { fmtDate, t } from "../i18n";
 import { floors, useStore } from "../store";
 import { openLink } from "../ui/links";
+import { Live, Skeleton } from "../ui/kit";
 import "./social.css";
 import "./money.css";
+import { confirmAction } from "../ui/kit";
 import "./inbox.css";
 
 // The Inbox floor (STRATEGY §4.1). Mail is read from the owner's own provider,
@@ -35,7 +37,7 @@ export function InboxScreen() {
             <button
               className="link"
               onClick={async () => {
-                if (!window.confirm(t("Disconnect {email}? The password is removed from the system vault.", { email: account.email }))) return;
+                if (!(await confirmAction({ title: t("Disconnect {email}?", { email: account.email }), body: t("Disconnect {email}? The password is removed from the system vault.", { email: account.email }), confirm: t("Disconnect"), tone: "danger" }))) return;
                 await backend.mailDisconnect();
                 setAccount(null);
               }}
@@ -197,7 +199,9 @@ function Mailbox({ account }: { account: MailAccount }) {
           </label>
         )}
       </div>
+      <Live text={busy ? t("Reading…") : list ? t("{n} from people, {m} automated", { n: people.length, m: automated.length }) : null} />
       {error && <p className="error">{error}</p>}
+      {!list && busy && <Skeleton rows={6} />}
       {list && !shown.length && <p className="muted">{t("Nothing from people in the last 30 messages.")}</p>}
       <div className="inbox-split">
         <ul className="inbox-list" aria-label={t("Messages")}>
@@ -257,8 +261,15 @@ function Reader({ m, account, onSent }: { m: MailMessage; account: MailAccount; 
 
   const send = async () => {
     if (!draft?.trim()) return;
-    if (/\[[^\]]+\]/.test(draft) && !window.confirm(t("The reply still has [brackets] to fill in. Send it anyway?"))) return;
-    if (!window.confirm(t("Send this reply to {to} now?", { to: out.to }))) return;
+    const brackets = /\[[^\]]+\]/.test(draft);
+    const ok = await confirmAction({
+      title: t("Send this reply to {to} now?", { to: out.to }),
+      body: brackets ? t("The reply still has [brackets] to fill in. Send it anyway?") : t("It leaves from your own mailbox and is logged in the company."),
+      details: [t("To: {to}", { to: out.to }), t("Subject: {subject}", { subject: out.subject })],
+      confirm: t("Send"),
+      tone: brackets ? "danger" : "primary",
+    });
+    if (!ok) return;
     setBusy("send");
     setError(null);
     try {
@@ -277,6 +288,7 @@ function Reader({ m, account, onSent }: { m: MailMessage; account: MailAccount; 
 
   return (
     <article className="card inbox-reader">
+      <Live text={busy === "send" ? t("Sending…") : busy === "draft" ? t("The Support floor is writing…") : done ? t("Sent to {to}. It is in your mail provider's Sent folder and in the company log.", { to: out.to }) : null} />
       <header>
         <h2 className="title">{m.subject || t("(no subject)")}</h2>
         <p className="small muted">

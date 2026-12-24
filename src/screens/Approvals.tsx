@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { DEPARTMENTS } from "../domain/departments";
-import type { Approval } from "../domain/types";
+import type { Approval, DepartmentId } from "../domain/types";
+import { EmptyState, Icon, Tabs } from "../ui/kit";
 import { useStore, waiting } from "../store";
 import { Markdown } from "../ui/Markdown";
 import { t, locale } from "../i18n";
@@ -8,7 +9,11 @@ import "./connections.css";
 
 export function ApprovalsScreen() {
   const { snapshot, decide, go } = useStore();
-  const list = waiting(snapshot);
+  const all = waiting(snapshot);
+  const [floor, setFloor] = useState<DepartmentId | "all">("all");
+  const [review, setReview] = useState(false);
+  const list = floor === "all" ? all : all.filter((a) => a.departmentId === floor);
+  const floorsWaiting = [...new Set(all.map((a) => a.departmentId))];
   const decided = (snapshot?.state.approvals ?? []).filter((a) => a.status !== "waiting").sort((a, b) => (b.decidedAt ?? 0) - (a.decidedAt ?? 0));
   const [active, setActive] = useState(0);
   const [editing, setEditing] = useState<string | null>(null);
@@ -23,8 +28,9 @@ export function ApprovalsScreen() {
       if (t.closest("input, textarea, [role=dialog]")) return;
       if (!current) return;
       const k = e.key.toLowerCase();
-      if (k === "j" || e.key === "ArrowDown") setActive((a) => Math.min(list.length - 1, a + 1));
-      else if (k === "k" || e.key === "ArrowUp") setActive((a) => Math.max(0, a - 1));
+      if (k === "j" || e.key === "ArrowDown" || e.key === "ArrowRight") setActive((a) => Math.min(list.length - 1, a + 1));
+      else if (k === "k" || e.key === "ArrowUp" || e.key === "ArrowLeft") setActive((a) => Math.max(0, a - 1));
+      else if (e.key === "Escape" && review) setReview(false);
       else if (k === "a") void decide(current.id, true);
       else if (k === "r") void decide(current.id, false);
       else if (k === "e") setEditing(current.id);
@@ -33,7 +39,29 @@ export function ApprovalsScreen() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [current, list.length, decide, editing]);
+  }, [current, list.length, decide, editing, review]);
+
+  const position = current ? list.indexOf(current) + 1 : 0;
+
+  if (review && current) {
+    return (
+      <div key="review" className="page review-mode">
+        <header className="review-head">
+          <button className="btn btn-ghost btn-small" onClick={() => setReview(false)}>
+            {t("Leave review")} <kbd>Esc</kbd>
+          </button>
+          <div className="review-progress" role="progressbar" aria-valuemin={1} aria-valuemax={list.length} aria-valuenow={position} aria-label={t("{i} of {n}", { i: position, n: list.length })}>
+            <span style={{ width: `${(position / list.length) * 100}%` }} />
+          </div>
+          <span className="small muted">{t("{i} of {n}", { i: position, n: list.length })}</span>
+        </header>
+        <p className="muted small keys">
+          <kbd>A</kbd> {t("approve ·")}{" "}<kbd>E</kbd> {t("edit ·")}{" "}<kbd>R</kbd> {t("reject ·")}{" "}<kbd>←</kbd>/<kbd>→</kbd> {t("move")}
+        </p>
+        <ApprovalCard key={current.id} approval={current} active scroll={false} editing={editing === current.id} onEdit={(on) => setEditing(on ? current.id : null)} />
+      </div>
+    );
+  }
 
   return (
     <div className="page">
@@ -43,20 +71,41 @@ export function ApprovalsScreen() {
           <p className="muted">{t("Agents prepare; you decide. Nothing on this desk has left your computer.")}</p>
         </div>
         {list.length > 0 && (
-          <p className="muted small keys">
-            <kbd>A</kbd> {t("approve ·")}{" "}<kbd>E</kbd> {t("edit ·")}{" "}<kbd>R</kbd> {t("reject ·")}{" "}<kbd>J</kbd>/<kbd>K</kbd> {t("move")}
-          </p>
+          <div className="page-actions">
+            <p className="muted small keys">
+              <kbd>A</kbd> {t("approve ·")}{" "}<kbd>E</kbd> {t("edit ·")}{" "}<kbd>R</kbd> {t("reject ·")}{" "}<kbd>J</kbd>/<kbd>K</kbd> {t("move")}
+            </p>
+            <button className="btn btn-primary btn-small" onClick={() => setReview(true)}>
+              {t("Review one by one")}
+            </button>
+          </div>
         )}
       </header>
 
+      {floorsWaiting.length > 1 && (
+        <Tabs
+          className="approvals-floors"
+          label={t("Floors")}
+          value={floor}
+          onChange={(f) => {
+            setFloor(f);
+            setActive(0);
+          }}
+          items={[{ id: "all" as const, label: t("All"), count: all.length }, ...floorsWaiting.map((d) => ({ id: d, label: t(DEPARTMENTS[d].name), count: all.filter((a) => a.departmentId === d).length }))]}
+        />
+      )}
+
       {list.length === 0 ? (
-        <div className="empty-state card">
-          <h2 className="title">{t("The desk is clear.")}</h2>
-          <p className="muted">{t("New drafts appear here when a floor prepares something for you.")}</p>
-          <button className="btn btn-primary" onClick={() => go("tower")}>
-            {t("Back to the Tower")}
-          </button>
-        </div>
+        <EmptyState
+          icon={<Icon name="check" size={28} />}
+          title={t("The desk is clear.")}
+          body={t("New drafts appear here when a floor prepares something for you.")}
+          action={
+            <button className="btn btn-primary btn-small" onClick={() => go("today")}>
+              {t("Back to Today")}
+            </button>
+          }
+        />
       ) : (
         <div className="stack">
           {list.map((a, i) => (
@@ -71,7 +120,7 @@ export function ApprovalsScreen() {
           <ul className="plain">
             {decided.map((a) => (
               <li key={a.id}>
-                <span className={a.status === "approved" ? "ok" : "muted"}>{a.status === "approved" ? "✓ Approved" : "✕ Rejected"}</span> · {a.title}
+                <span className={a.status === "approved" ? "ok" : "muted"}>{a.status === "approved" ? `✓ ${t("Approved")}` : `✕ ${t("Rejected")}`}</span> · {a.title}
                 <span className="muted"> · {t(DEPARTMENTS[a.departmentId].name)}</span>
                 {a.file && <span className="muted small"> · {t("saved as {file}", { file: a.file })}</span>}
               </li>
@@ -90,9 +139,11 @@ interface CardProps {
   editing?: boolean;
   onEdit?(on: boolean): void;
   onFocus?(): void;
+  /** Scroll the active card into view (lists only). */
+  scroll?: boolean;
 }
 
-export function ApprovalCard({ approval: a, compact, active, editing: editingProp, onEdit, onFocus }: CardProps) {
+export function ApprovalCard({ approval: a, compact, active, editing: editingProp, onEdit, onFocus, scroll = true }: CardProps) {
   const decide = useStore((s) => s.decide);
   const [localEditing, setLocalEditing] = useState(false);
   const editing = editingProp ?? localEditing;
@@ -102,8 +153,8 @@ export function ApprovalCard({ approval: a, compact, active, editing: editingPro
   const ref = useRef<HTMLElement>(null);
 
   useEffect(() => {
-    if (active) ref.current?.scrollIntoView({ block: "nearest" });
-  }, [active]);
+    if (active && scroll) ref.current?.scrollIntoView({ block: "nearest" });
+  }, [active, scroll]);
 
   const dept = DEPARTMENTS[a.departmentId];
 

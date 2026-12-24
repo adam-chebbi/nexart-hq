@@ -1,16 +1,45 @@
 import type { Screen } from "../store";
+import type { IconName } from "../ui/icons";
 
-/** The side menu, Alt+1..9 and Alt+0. Labels are translated where they are shown. */
-export const NAV: { id: Screen; label: string; key: string }[] = [
-  { id: "tower", label: "Tower", key: "1" },
-  { id: "today", label: "Today", key: "2" },
-  { id: "inbox", label: "Inbox", key: "3" },
-  { id: "approvals", label: "Approvals", key: "4" },
-  { id: "social", label: "Social Desk", key: "5" },
-  { id: "clients", label: "Find clients", key: "6" },
-  { id: "money", label: "Money", key: "7" },
-  { id: "skills", label: "Skills", key: "8" },
-  { id: "usage", label: "Usage", key: "" },
-  { id: "files", label: "Files", key: "9" },
-  { id: "settings", label: "Settings", key: "0" },
+// Four places instead of eleven screens (PRODUCT-REVIEW §2.1): the owner
+// learns where to go, not a list of features. Labels are translated where shown.
+
+export type Place = "home" | "work" | "company" | "settings";
+
+export const PLACES: { id: Place; label: string; key: string; icon: IconName; screens: Screen[] }[] = [
+  { id: "home", label: "Home", key: "1", icon: "home", screens: ["today", "tower"] },
+  { id: "work", label: "Work", key: "2", icon: "work", screens: ["inbox", "approvals", "social", "clients", "money"] },
+  { id: "company", label: "Company", key: "3", icon: "company", screens: ["skills", "files", "connections"] },
+  { id: "settings", label: "Settings", key: "4", icon: "settings", screens: ["settings", "usage"] },
 ];
+
+/** Every screen, for tabs and the Ctrl+K palette. */
+export const NAV: { id: Screen; label: string; icon: IconName }[] = [
+  { id: "today", label: "Today", icon: "today" },
+  { id: "tower", label: "Tower", icon: "tower" },
+  { id: "inbox", label: "Inbox", icon: "inbox" },
+  { id: "approvals", label: "Approvals", icon: "approvals" },
+  { id: "social", label: "Social Desk", icon: "social" },
+  { id: "clients", label: "Find clients", icon: "clients" },
+  { id: "money", label: "Money", icon: "money" },
+  { id: "skills", label: "Skills", icon: "skills" },
+  { id: "files", label: "Files", icon: "files" },
+  { id: "connections", label: "Connections", icon: "connections" },
+  { id: "settings", label: "AI and preferences", icon: "settings" },
+  { id: "usage", label: "Usage", icon: "usage" },
+];
+
+export function placeOf(screen: Screen): Place {
+  return PLACES.find((p) => p.screens.includes(screen))?.id ?? "home";
+}
+
+const DAY = 864e5;
+
+/**
+ * Where the app opens: the Tower in the first days (the wow), then Today
+ * (the habit).
+ */
+export function homeScreen(firstEventAt: number | null, now = Date.now()): Screen {
+  if (firstEventAt == null) return "tower";
+  return now - firstEventAt > 3 * DAY ? "today" : "tower";
+}

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { backend } from "../backend";
 import { DEPARTMENTS } from "../domain/departments";
 import type { DepartmentId } from "../domain/types";
-import { floors, useStore, waiting } from "../store";
+import { floors, useStore, waiting, type Screen } from "../store";
 import { Wordmark, setTheme, useTheme } from "../ui/brand";
 import { providerInfo } from "../domain/providers";
 import { ApprovalsScreen } from "./Approvals";
@@ -15,7 +15,10 @@ import { SocialScreen } from "./Social";
 import { ClientsScreen } from "./Clients";
 import { MoneyScreen } from "./Money";
 import { InboxScreen } from "./Inbox";
-import { NAV } from "./nav";
+import { NAV, PLACES, placeOf, type Place } from "./nav";
+import { ConnectionsScreen } from "./Connections";
+import { ConfirmHost, Icon, Tabs, useFocusTrap } from "../ui/kit";
+import { warnings } from "../domain/finance";
 import { QuickAiSetup } from "./QuickAiSetup";
 import { useCompanion } from "../ui/companion";
 import { t, tn } from "../i18n";
@@ -30,6 +33,13 @@ export function Shell() {
   useCompanion();
   const [palette, setPalette] = useState(false);
   const pending = waiting(snapshot).length;
+  const heads = snapshot ? warnings(snapshot).length : 0;
+  const place = placeOf(screen);
+  // Each place remembers its last screen, so Alt+2 returns where you were.
+  const last = useRef<Partial<Record<Place, Screen>>>({});
+  last.current[place] = screen;
+  const goPlace = (p: Place) => go(last.current[p] ?? PLACES.find((x) => x.id === p)!.screens[0]);
+  const counts: Partial<Record<Screen, number>> = { approvals: pending, money: heads };
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -42,18 +52,20 @@ export function Shell() {
         e.preventDefault();
         void stopAi();
       }
-      // Alt+1..4 jumps between screens without leaving the keyboard (PRD 17 accessibility).
+      // Alt+1..4 jumps between the four places without leaving the keyboard (PRD 17 accessibility).
       if (e.altKey && !e.ctrlKey) {
-        const item = NAV.find((n) => n.key && n.key === e.key);
+        const item = PLACES.find((n) => n.key === e.key);
         if (item) {
           e.preventDefault();
-          go(item.id);
+          goPlaceRef.current(item.id);
         }
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [go, stopAi]);
+  const goPlaceRef = useRef(goPlace);
+  goPlaceRef.current = goPlace;
 
   if (!snapshot) return null;
   const company = snapshot.state.profile.name || t("My Company");
@@ -62,12 +74,22 @@ export function Shell() {
     <div className="shell">
       <TopBar company={company} onAsk={() => setPalette(true)} />
       <nav className="sidebar" aria-label={t("Main")}>
-        {NAV.map((n) => (
-          <button key={n.id} className={`nav ${screen === n.id ? "on" : ""}`} aria-current={screen === n.id ? "page" : undefined} onClick={() => go(n.id)} title={n.key ? `Alt+${n.key}` : undefined}>
-            <span>{t(n.label)}</span>
-            {n.id === "approvals" && pending > 0 && <span className="badge" aria-label={t("{n} waiting", { n: pending })}>{pending}</span>}
-          </button>
-        ))}
+        {PLACES.map((p) => {
+          const n = p.screens.reduce((sum, s) => sum + (counts[s] ?? 0), 0);
+          return (
+            <button key={p.id} className={`nav ${place === p.id ? "on" : ""}`} aria-current={place === p.id ? "page" : undefined} onClick={() => goPlace(p.id)} title={`Alt+${p.key}`}>
+              <span className="nav-label">
+                <Icon name={p.icon} />
+                {t(p.label)}
+              </span>
+              {n > 0 && (
+                <span className="badge" aria-label={t("{n} waiting", { n })}>
+                  {n}
+                </span>
+              )}
+            </button>
+          );
+        })}
         <div className="sidebar-foot">
           {ai?.provider && ai.model && ai.keys[ai.provider] ? (
             <p className="small">
@@ -87,6 +109,7 @@ export function Shell() {
       </nav>
 
       <main className="main" id="main">
+        <PlaceBar place={place} screen={screen} counts={counts} />
         <ErrorBoundary key={screen}>
           {screen === "tower" && <TowerScreen />}
           {screen === "today" && <TodayScreen />}
@@ -99,6 +122,7 @@ export function Shell() {
           {screen === "usage" && <UsageScreen />}
           {screen === "files" && <FilesScreen />}
           {screen === "settings" && <SettingsScreen />}
+          {screen === "connections" && <ConnectionsScreen />}
         </ErrorBoundary>
       </main>
 
@@ -115,6 +139,20 @@ export function Shell() {
       {palette && <CommandPalette onClose={() => setPalette(false)} />}
       {ask && <AskPanel />}
       {aiSetup && <QuickAiSetup />}
+      <ConfirmHost />
+    </div>
+  );
+}
+
+/** The screens inside a place, as tabs. Hidden for a place with one screen. */
+function PlaceBar({ place, screen, counts }: { place: Place; screen: Screen; counts: Partial<Record<Screen, number>> }) {
+  const go = useStore((s) => s.go);
+  const p = PLACES.find((x) => x.id === place)!;
+  if (p.screens.length < 2) return null;
+  const items = p.screens.map((id) => ({ id, label: t(NAV.find((n) => n.id === id)!.label), count: counts[id], tone: "needs" as const }));
+  return (
+    <div className="place-bar">
+      <Tabs items={items} value={screen} onChange={go} label={t(p.label)} />
     </div>
   );
 }
@@ -229,9 +267,15 @@ function CommandPalette({ onClose }: { onClose(): void }) {
   const [q, setQ] = useState("");
   const [active, setActive] = useState(0);
   const input = useRef<HTMLInputElement>(null);
+  const box = useRef<HTMLDivElement>(null);
+  useFocusTrap(box);
 
   const commands: Command[] = useMemo(() => {
     const list: Command[] = [
+      { label: t("New invoice"), hint: t("Do"), run: () => go("money") },
+      { label: t("Reply to email"), hint: t("Do"), run: () => go("inbox") },
+      { label: t("Plan next week's posts"), hint: t("Do"), run: () => openAsk({ text: t("Plan next week's social posts, one per day, in our voice."), departmentId: "marketing" }) },
+      { label: t("Review the drafts"), hint: t("Do"), run: () => go("approvals") },
       ...NAV.map((n) => ({ label: t(n.label), hint: t("Go to"), run: () => go(n.id) })),
       ...floors(snapshot).map((f) => ({ label: t(f.name), hint: t("Step into floor"), run: () => selectFloor(f.id as DepartmentId, true) })),
       ...waiting(snapshot).map((a) => ({ label: a.title, hint: t("Check"), run: () => go("approvals") })),
@@ -255,7 +299,7 @@ function CommandPalette({ onClose }: { onClose(): void }) {
 
   return (
     <div className="palette-backdrop" onMouseDown={onClose}>
-      <div className="palette card" role="dialog" aria-label={t("Ask or jump")} onMouseDown={(e) => e.stopPropagation()}>
+      <div ref={box} className="palette card" role="dialog" aria-modal="true" aria-label={t("Ask or jump")} onMouseDown={(e) => e.stopPropagation()}>
         <input
           ref={input}
           className="palette-input"

@@ -7,6 +7,7 @@ import { allowedUnderFreeOnly, providerInfo } from "../domain/providers";
 import type { CatalogSkill, DepartmentId } from "../domain/types";
 import { floors, skillsFor, useStore } from "../store";
 import { Markdown } from "../ui/Markdown";
+import { useFocusTrap } from "../ui/kit";
 import { t, locale } from "../i18n";
 
 // Known messages are translated; others (from providers or the system) are shown as they come.
@@ -39,6 +40,8 @@ export function AskPanel() {
   const [catalog, setCatalog] = useState<CatalogSkill[]>([]);
   const [servers, setServers] = useState<McpServer[]>([]);
   const input = useRef<HTMLTextAreaElement>(null);
+  const box = useRef<HTMLDivElement>(null);
+  useFocusTrap(box);
 
   useEffect(() => {
     input.current?.focus();
@@ -162,7 +165,7 @@ export function AskPanel() {
 
   return (
     <div className="palette-backdrop" onMouseDown={close}>
-      <div className="ask-panel card" role="dialog" aria-label={t("Ask your company")} onMouseDown={(e) => e.stopPropagation()}>
+      <div ref={box} className="ask-panel card" role="dialog" aria-modal="true" aria-label={t("Ask your company")} onMouseDown={(e) => e.stopPropagation()}>
         <header className="ask-head">
           <h2 className="title">{t("Ask your company")}</h2>
           <button className="btn btn-ghost btn-small" onClick={close}>

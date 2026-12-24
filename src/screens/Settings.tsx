@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { backend } from "../backend";
+import { backend, type LicenseStatus } from "../backend";
 import { COST_LABEL, PROVIDERS, allowedUnderFreeOnly, providerInfo, sortModels, type ModelInfo, type ProviderId, type ProviderInfo } from "../domain/providers";
 import { useStore } from "../store";
 import type { LockStatus, UpdateInfo } from "../domain/types";
@@ -7,11 +7,13 @@ import { Markdown } from "../ui/Markdown";
 import { openLink } from "../ui/links";
 import "./settings.css";
 import "./money.css";
-import { Connections } from "./Connections";
 import { report } from "../ui/report";
 import { getPrefs, notify, setPrefs, type CompanionPrefs } from "../ui/companion";
 import { getAutoUpdate, setAutoUpdate } from "../ui/UpdatePopup";
-import { t, locale } from "../i18n";
+import { t, locale, fmtDate } from "../i18n";
+import { Field, Tabs, confirmAction } from "../ui/kit";
+
+type SettingsTab = "ai" | "plan" | "general" | "security" | "about";
 
 // Known messages are translated; others (from providers or the system) are shown as they come.
 const message = (e: unknown) => t(e instanceof Error ? e.message : String(e));
@@ -20,6 +22,7 @@ export function SettingsScreen() {
   const ai = useStore((s) => s.ai);
   const saveAi = useStore((s) => s.saveAi);
   const [open, setOpen] = useState<ProviderId | null>(ai?.provider ?? null);
+  const [tab, setTab] = useState<SettingsTab>("ai");
 
   if (!ai) return <div className="page muted">{t("Loading settings…")}</div>;
   const active = ai.provider ? providerInfo(ai.provider) : null;
@@ -32,6 +35,21 @@ export function SettingsScreen() {
           <p className="muted">{t("AI providers. Nexart HQ installs no AI engine: your agents use the provider you connect, with your own key.")}</p>
         </div>
       </header>
+      <Tabs<SettingsTab>
+        className="settings-tabs"
+        label={t("Settings")}
+        value={tab}
+        onChange={setTab}
+        items={[
+          { id: "ai" as SettingsTab, label: t("AI") },
+          { id: "plan" as SettingsTab, label: t("Plan") },
+          { id: "general" as SettingsTab, label: t("Language and notifications") },
+          { id: "security" as SettingsTab, label: t("Security and backups") },
+          { id: "about" as SettingsTab, label: t("Updates and about") },
+        ]}
+      />
+      {tab === "ai" && (
+        <>
 
       <section className="card ai-active">
         <div>
@@ -79,14 +97,27 @@ export function SettingsScreen() {
       </div>
 
       {open && <ProviderPanel key={open} info={providerInfo(open)} />}
-
-      <Connections />
-      <Language />
-      <Security />
-      <Backups />
-      <Companion />
-      <Updates />
-      <About />
+        </>
+      )}
+      {tab === "plan" && <Plan />}
+      {tab === "general" && (
+        <>
+          <Language />
+          <Companion />
+        </>
+      )}
+      {tab === "security" && (
+        <>
+          <Security />
+          <Backups />
+        </>
+      )}
+      {tab === "about" && (
+        <>
+          <Updates />
+          <About />
+        </>
+      )}
     </div>
   );
 }
@@ -115,7 +146,7 @@ function Backups() {
             <button
               className="btn btn-small"
               onClick={async () => {
-                if (!window.confirm(t("Put back the backup from {day}? The present state is saved first.", { day: label(d) }))) return;
+                if (!(await confirmAction({ title: t("Put back this backup?"), body: t("Put back the backup from {day}? The present state is saved first.", { day: label(d) }), confirm: t("Put back") }))) return;
                 if (await apply(() => backend.restore(d))) setNote(t("The backup from {day} is back.", { day: label(d) }));
               }}
             >
@@ -595,3 +626,76 @@ function Updates() {
     </section>
   );
 }
+
+/** STRATEGY §6: Free and Pro. Keys are checked on this computer; no server. */
+function Plan() {
+  const [st, setSt] = useState<LicenseStatus | null>(null);
+  const [key, setKey] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    backend.licenseStatus().then(setSt, () => setSt(null));
+  }, []);
+  if (!st) return null;
+  const lic = st.license;
+  const activate = async () => {
+    setError(null);
+    try {
+      setSt(await backend.licenseActivate(key));
+      setKey("");
+    } catch (e) {
+      setError(message(e));
+    }
+  };
+  return (
+    <section className="card settings-block plan">
+      <h2 className="section-h">{st.pro ? t("Pro") : t("Free plan")}</h2>
+      {st.pro && lic ? (
+        <>
+          <p>
+            {t("Thank you, {name}.", { name: lic.name })}{" "}
+            {lic.until ? t("Pro until {date}.", { date: fmtDate(Date.parse(lic.until)) }) : t("Pro for life.")}
+          </p>
+          <p className="muted small">{t("Order {order} · checked on this computer, no account needed.", { order: lic.order })}</p>
+          <button
+            className="btn btn-ghost btn-small"
+            onClick={async () => {
+              if (await confirmAction({ title: t("Remove the Pro key from this computer?"), body: t("You can add it again at any time."), confirm: t("Remove"), tone: "danger" })) setSt(await backend.licenseRemove());
+            }}
+          >
+            {t("Remove the key")}
+          </button>
+        </>
+      ) : (
+        <>
+          {st.expired && lic && <p className="panel-warn small money-note">{t("Your Pro year ended on {date}. Everything you made stays; the free limits apply again.", { date: fmtDate(Date.parse(lic.until!)) })}</p>}
+          <ul className="plan-compare">
+            <li>
+              <strong>{t("Free")}</strong>
+              <span className="muted small">{t("Every floor, Ask, Approvals, Inbox, Social, Clients and skills. {docs} invoices and quotes a month, {conn} connections.", { docs: st.freeDocsPerMonth, conn: st.freeConnections })}</span>
+            </li>
+            <li>
+              <strong>{t("Pro")}</strong>
+              <span className="muted small">{t("No limits on documents and connections, plus every Pro feature as it arrives: playbooks, the weekly Board meeting, memory from your edits, sync through your own cloud folder.")}</span>
+            </li>
+          </ul>
+          {PRO_URL && (
+            <button className="btn btn-primary btn-small" onClick={() => openLink(PRO_URL)}>
+              {t("Get Pro")}
+            </button>
+          )}
+          <Field label={t("Your Pro key")} hint={t("Paste the key from your purchase email. It is checked on this computer.")} error={error}>
+            <textarea rows={3} value={key} onChange={(e) => setKey(e.target.value)} spellCheck={false} placeholder="NEXART-PRO.…" />
+          </Field>
+          <div>
+            <button className="btn btn-small" disabled={!key.trim() || backend.kind !== "desktop"} onClick={() => void activate()}>
+              {t("Activate")}
+            </button>
+          </div>
+        </>
+      )}
+    </section>
+  );
+}
+
+/** Where Pro is sold (Gumroad or Contra). Set VITE_PRO_URL at build time. */
+const PRO_URL: string = import.meta.env.VITE_PRO_URL ?? "";

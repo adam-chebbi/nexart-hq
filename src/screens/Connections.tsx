@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import { backend } from "../backend";
 import { MODE_LABEL, TOOL_PRESETS, joinArgs, modeOf, splitArgs, type McpServer, type McpServerStatus, type ToolMode, type ToolPreset } from "../domain/tools";
 import { t } from "../i18n";
+import { EmptyState, Icon, PageHead, confirmAction } from "../ui/kit";
+import "./money.css";
 import "./connections.css";
 
 // Settings → Connections (STRATEGY §5): MCP both ways, all local and free.
@@ -27,7 +29,26 @@ interface Draft {
 
 const EMPTY: Draft = { id: null, name: "", command: "", args: "", env: "" };
 
-export function Connections() {
+export function ConnectionsScreen() {
+  return (
+    <div className="page">
+      <PageHead
+        title={t("Connections")}
+        lead={t("Connect free tools that speak MCP, the open standard for AI tools. They run as small programs on this computer. Tools that only read run by themselves; anything that changes things goes to the Approvals desk first. Stop AI closes every connection.")}
+      />
+      {backend.kind === "desktop" ? (
+        <>
+          <Connections />
+          <ServeMcp />
+        </>
+      ) : (
+        <EmptyState icon={<Icon name="connections" size={28} />} title={t("This works in the desktop app.")} body={t("Connections start small programs on your computer, so they need the desktop app.")} />
+      )}
+    </div>
+  );
+}
+
+function Connections() {
   const [servers, setServers] = useState<McpServer[]>([]);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -90,11 +111,8 @@ export function Connections() {
   };
 
   return (
-    <section className="card settings-block connections">
-      <h2 className="section-h">{t("Connections (MCP)")}</h2>
-      <p className="muted small">
-        {t("Connect free tools that speak MCP, the open standard for AI tools. They run as small programs on this computer. Tools that only read run by themselves; anything that changes things goes to the Approvals desk first. Stop AI closes every connection.")}
-      </p>
+    <section className="connections">
+      <h2 className="section-h">{t("Tools your floors can use")}</h2>
 
       {servers.map((s) => (
         <div className="conn" key={s.id}>
@@ -116,7 +134,9 @@ export function Connections() {
             <button
               className="btn btn-ghost btn-small"
               onClick={() => {
-                if (window.confirm(t("Remove the connection “{name}”? Its saved secrets are removed from the vault.", { name: s.name }))) void run(`rm-${s.id}`, () => backend.mcpRemoveServer(s.id));
+                void confirmAction({ title: t("Remove “{name}”?", { name: s.name }), body: t("Remove the connection “{name}”? Its saved secrets are removed from the vault.", { name: s.name }), confirm: t("Remove"), tone: "danger" }).then(
+                  (ok) => ok && run(`rm-${s.id}`, () => backend.mcpRemoveServer(s.id)),
+                );
               }}
             >
               {t("Remove")}
@@ -199,8 +219,6 @@ export function Connections() {
         </>
       )}
       {error && <p className="error">{error}</p>}
-
-      <ServeMcp />
     </section>
   );
 }
@@ -225,7 +243,7 @@ function ServeMcp() {
 
   return (
     <div className="conn-serve">
-      <h3 className="section-h">{t("Use your company from other AI apps")}</h3>
+      <h2 className="section-h">{t("Use your company from other AI apps")}</h2>
       <label className="switch">
         <input type="checkbox" checked={st.on} onChange={(e) => void act(() => backend.mcpServerSet(e.target.checked))} />
         <span>

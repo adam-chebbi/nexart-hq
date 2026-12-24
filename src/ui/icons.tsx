@@ -1,0 +1,54 @@
+// One icon set for the whole app: Lucide (ISC license, free), imported one by
+// one so only the icons we use are in the bundle.
+import {
+  Building2,
+  CalendarDays,
+  Check,
+  CircleAlert,
+  FileText,
+  FolderOpen,
+  Gauge,
+  Home,
+  Inbox,
+  Megaphone,
+  Plug,
+  Receipt,
+  Search,
+  Settings,
+  Sparkles,
+  Square,
+  Users,
+  Briefcase,
+  ListChecks,
+  type LucideIcon,
+} from "lucide-react";
+
+const ICONS = {
+  home: Home,
+  today: CalendarDays,
+  tower: Building2,
+  work: Briefcase,
+  inbox: Inbox,
+  approvals: ListChecks,
+  social: Megaphone,
+  clients: Users,
+  money: Receipt,
+  company: Building2,
+  skills: Sparkles,
+  files: FolderOpen,
+  connections: Plug,
+  settings: Settings,
+  usage: Gauge,
+  search: Search,
+  check: Check,
+  alert: CircleAlert,
+  doc: FileText,
+  stop: Square,
+} satisfies Record<string, LucideIcon>;
+
+export type IconName = keyof typeof ICONS;
+
+export function Icon({ name, size = 16, label }: { name: IconName; size?: number; label?: string }) {
+  const C = ICONS[name];
+  return <C size={size} strokeWidth={1.75} aria-hidden={label ? undefined : true} aria-label={label} role={label ? "img" : undefined} />;
+}

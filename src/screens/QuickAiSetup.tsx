@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { useFocusTrap } from "../ui/kit";
 import { backend } from "../backend";
 import { providerInfo, sortModels, type ModelInfo, type ProviderId } from "../domain/providers";
 import { t } from "../i18n";
@@ -51,6 +52,8 @@ function pickModel(choice: Choice, list: ModelInfo[]): string | null {
 type Phase = { kind: "pick" } | { kind: "key"; choice: Choice } | { kind: "working"; choice: Choice; what: string } | { kind: "done"; choice: Choice; model: string } | { kind: "error"; choice: Choice; error: string };
 
 export function QuickAiSetup() {
+  const box = useRef<HTMLElement>(null);
+  useFocusTrap(box);
   const { setAi, saveAi, openAiSetup } = useStore();
   const [phase, setPhase] = useState<Phase>({ kind: "pick" });
   const [key, setKey] = useState("");
@@ -84,7 +87,7 @@ export function QuickAiSetup() {
 
   return (
     <div className="modal-back" role="presentation" onClick={close}>
-      <section className="modal card quick-ai" role="dialog" aria-modal="true" aria-labelledby="quick-ai-title" onClick={(e) => e.stopPropagation()}>
+      <section ref={box} className="modal card quick-ai" role="dialog" aria-modal="true" aria-labelledby="quick-ai-title" onClick={(e) => e.stopPropagation()}>
         <header className="modal-head">
           <h2 id="quick-ai-title" className="title">{t("Get a free AI key in 2 minutes")}</h2>
           <button className="btn btn-ghost btn-small" onClick={close} aria-label={t("Close")}>

@@ -5,6 +5,7 @@ import type { Billing, Doc, DocInput, DocKind, DocStatus, Line } from "../domain
 import { locale, t } from "../i18n";
 import { useStore } from "../store";
 import "./social.css";
+import { confirmAction } from "../ui/kit";
 import "./money.css";
 
 // Invoices and quotes (STRATEGY §4.1). Made on this computer. The app never
@@ -142,7 +143,14 @@ function DocList({ docs, onEdit }: { docs: Doc[]; onEdit(d: Doc): void }) {
 
   const issue = async (d: Doc) => {
     const what = d.kind === "invoice" ? t("this invoice") : t("this quote");
-    if (!window.confirm(t("Issue {what}? It gets the next number, is dated today and can no longer change. The app does not send it.", { what }))) return;
+    const tt = totals(d.items, d.vatRate);
+    const ok = await confirmAction({
+      title: d.kind === "invoice" ? t("Issue this invoice?") : t("Issue this quote?"),
+      body: t("Issue {what}? It gets the next number, is dated today and can no longer change. The app does not send it.", { what }),
+      details: [t("Client: {name}", { name: d.client.name || "—" }), t("Total: {amount}", { amount: money(tt.total, d.currency, locale()) })],
+      confirm: t("Issue"),
+    });
+    if (!ok) return;
     await apply(() => backend.docIssue(d.id));
   };
   const remind = (d: Doc) => {
@@ -197,7 +205,7 @@ function DocList({ docs, onEdit }: { docs: Doc[]; onEdit(d: Doc): void }) {
                       <button className="btn btn-primary btn-small" onClick={() => void issue(d)}>
                         {t("Issue")}
                       </button>
-                      <button className="btn btn-ghost btn-small" onClick={() => window.confirm(t("Delete this draft?")) && void apply(() => backend.docDelete(d.id))}>
+                      <button className="btn btn-ghost btn-small" onClick={async () => (await confirmAction({ title: t("Delete this draft?"), confirm: t("Delete"), tone: "danger" })) && void apply(() => backend.docDelete(d.id))}>
                         {t("Delete")}
                       </button>
                     </>
@@ -225,7 +233,10 @@ function DocList({ docs, onEdit }: { docs: Doc[]; onEdit(d: Doc): void }) {
                         <button
                           key={s}
                           className={`btn btn-small ${s === "cancelled" ? "btn-ghost" : ""}`}
-                          onClick={() => (s !== "cancelled" || window.confirm(t("Cancel {number}? It stays in the list, marked cancelled.", { number: d.number }))) && void apply(() => backend.docSetStatus(d.id, s))}
+                          onClick={async () =>
+                            (s !== "cancelled" || (await confirmAction({ title: t("Cancel {number}?", { number: d.number }), body: t("Cancel {number}? It stays in the list, marked cancelled.", { number: d.number }), confirm: t("Cancel it"), cancel: t("Keep it"), tone: "danger" }))) &&
+                            void apply(() => backend.docSetStatus(d.id, s))
+                          }
                         >
                           {t(ACTION_LABEL[s])}
                         </button>

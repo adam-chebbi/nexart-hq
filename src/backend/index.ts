@@ -161,6 +161,26 @@ export interface Backend {
   mcpServerStatus(): Promise<McpServerStatus>;
   mcpServerSet(on: boolean): Promise<McpServerStatus>;
   mcpClaudeAdd(): Promise<McpServerStatus>;
+  licenseStatus(): Promise<LicenseStatus>;
+  licenseActivate(key: string): Promise<LicenseStatus>;
+  licenseRemove(): Promise<LicenseStatus>;
+}
+
+export interface License {
+  v: number;
+  plan: "year" | "lifetime";
+  name: string;
+  order: string;
+  issued: string;
+  until: string | null;
+}
+
+export interface LicenseStatus {
+  pro: boolean;
+  license: License | null;
+  expired: boolean;
+  freeDocsPerMonth: number;
+  freeConnections: number;
 }
 
 const desktop: Backend = {
@@ -238,6 +258,9 @@ const desktop: Backend = {
   mcpServerStatus: () => invoke<McpServerStatus>("mcp_server_status"),
   mcpServerSet: (on) => invoke<McpServerStatus>("mcp_server_set", { on }),
   mcpClaudeAdd: () => invoke<McpServerStatus>("mcp_claude_add"),
+  licenseStatus: () => invoke<LicenseStatus>("license_status"),
+  licenseActivate: (key) => invoke<LicenseStatus>("license_activate", { key }),
+  licenseRemove: () => invoke<LicenseStatus>("license_remove"),
 };
 
 const CATALOG = (catalogFile as { skills: CatalogSkill[] }).skills;
@@ -632,6 +655,15 @@ function browserBackend(): Backend {
     },
     async mcpClaudeAdd() {
       throw new Error(DESKTOP_ONLY_FEATURE);
+    },
+    async licenseStatus() {
+      return { pro: false, license: null, expired: false, freeDocsPerMonth: 10, freeConnections: 2 };
+    },
+    async licenseActivate() {
+      throw new Error(DESKTOP_ONLY_FEATURE);
+    },
+    async licenseRemove() {
+      return { pro: false, license: null, expired: false, freeDocsPerMonth: 10, freeConnections: 2 };
     },
   };
 }

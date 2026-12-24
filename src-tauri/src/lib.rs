@@ -2,6 +2,7 @@ mod ai;
 mod clients;
 mod crypt;
 mod finance;
+mod license;
 mod mail;
 mod mcp;
 mod saver;
@@ -818,6 +819,10 @@ fn finance_issue(app: AppHandle, state: State<AppState>, id: String) -> Result<S
     if st.docs[idx].status != finance::Status::Draft {
         return Err("This document is already issued.".into());
     }
+    // Free plan: a monthly limit on issued documents (STRATEGY §6.2).
+    let month = &today[0..7];
+    let issued_this_month = st.docs.iter().filter(|d| d.status != finance::Status::Draft && d.issued.starts_with(month)).count();
+    license::check_docs(license::status(&config_dir(&app)?).pro, issued_this_month)?;
     let number = finance::next_number(&st.docs, st.docs[idx].kind, &today[0..4]);
     let doc = &mut st.docs[idx];
     // Keep the gap between the planned dates when the issue day moves.
@@ -999,6 +1004,9 @@ fn mcp_save_server(app: AppHandle, mcp_state: State<mcp::McpState>, server: mcp:
     mcp::check(&server)?;
     let dir = config_dir(&app)?;
     let mut list = mcp::load_config(&dir);
+    if !list.iter().any(|s| s.id == server.id) {
+        license::check_connections(license::status(&dir).pro, list.len())?;
+    }
     let mut saved_env = mcp::load_env(&server.id);
     saved_env.retain(|k, _| server.env_keys.contains(k));
     for (k, v) in env {
@@ -1172,6 +1180,27 @@ fn mcp_claude_add(app: AppHandle) -> Result<McpServerStatus, String> {
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     mcp::add_to_claude(&path, &exe)?;
     mcp_server_status(app)
+}
+
+// ---------- Pro license (STRATEGY §6.1) ----------
+
+#[tauri::command]
+fn license_status(app: AppHandle) -> Result<license::Status, String> {
+    Ok(license::status(&config_dir(&app)?))
+}
+
+#[tauri::command]
+fn license_activate(app: AppHandle, key: String) -> Result<license::Status, String> {
+    let st = license::activate(&config_dir(&app)?, &key)?;
+    if let (Ok(ws), Some(l)) = (require(&app), st.license.as_ref()) {
+        let _ = ws.append_event("license", None, &format!("Pro activated ({}) for {}", l.plan, l.name));
+    }
+    Ok(st)
+}
+
+#[tauri::command]
+fn license_remove(app: AppHandle) -> Result<license::Status, String> {
+    license::remove(&config_dir(&app)?)
 }
 
 // ---------- password lock (PRD X9) ----------
@@ -1382,6 +1411,9 @@ pub fn run() {
             mcp_server_status,
             mcp_server_set,
             mcp_claude_add,
+            license_status,
+            license_activate,
+            license_remove,
             tray::tray_set
         ])
         .build(tauri::generate_context!())

@@ -2,9 +2,10 @@ import { create } from "zustand";
 import { backend, type AiSettings, type AiStatus } from "./backend";
 import { sortFloors } from "./domain/departments";
 import type { Approval, Department, DepartmentId, NewApproval, NewCompany, Snapshot } from "./domain/types";
+import { homeScreen } from "./screens/nav";
 import { applyLang, getLang, type Lang } from "./i18n";
 
-export type Screen = "tower" | "today" | "inbox" | "approvals" | "social" | "clients" | "money" | "skills" | "usage" | "files" | "settings";
+export type Screen = "tower" | "today" | "inbox" | "approvals" | "social" | "clients" | "money" | "skills" | "usage" | "files" | "connections" | "settings";
 
 /** The Ask panel: a request for the company, optionally for one floor. */
 export interface AskState {
@@ -155,7 +156,10 @@ export const useStore = create<Store>((set, get) => ({
         return;
       }
       const snapshot = await backend.load();
-      set({ snapshot, ai, loaded: true });
+      // The oldest thing we know: starter drafts are made with the company.
+      const times = [...(snapshot?.state.approvals ?? []).map((x) => x.createdAt), ...(snapshot?.events ?? []).map((e) => e.at)];
+      const first = times.length ? Math.min(...times) : null;
+      set({ snapshot, ai, loaded: true, screen: homeScreen(first) });
     } catch (e) {
       set({ loaded: true, error: message(e) });
     }

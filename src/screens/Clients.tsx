@@ -5,6 +5,7 @@ import type { Lead, LeadStatus } from "../domain/types";
 import { fmtDate, t, tn } from "../i18n";
 import { useStore } from "../store";
 import { openLink } from "../ui/links";
+import { confirmAction } from "../ui/kit";
 import "./social.css";
 
 // Known messages are translated; others (from providers or the system) are shown as they come.
@@ -175,8 +176,9 @@ export function ClientsScreen() {
                   </button>
                   <button
                     className="btn btn-small btn-ghost"
-                    onClick={() => {
-                      if (window.confirm(t("Mark {name} as never to contact again? This cannot be undone.", { name: l.name }))) void apply(() => backend.clientsOptOut(l.id));
+                    onClick={async () => {
+                      const ok = await confirmAction({ title: t("Never contact {name}?", { name: l.name }), body: t("Mark {name} as never to contact again? This cannot be undone.", { name: l.name }), confirm: t("Opt out"), tone: "danger" });
+                      if (ok) void apply(() => backend.clientsOptOut(l.id));
                     }}
                   >
                     {t("Opt out")}

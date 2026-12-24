@@ -5,6 +5,7 @@ import type { Department, DepartmentId } from "../domain/types";
 import { agentState, approvalsFor, floors as floorsOf, skillsFor, useStore, waiting, type AgentState } from "../store";
 import { useTheme } from "../ui/brand";
 import { ApprovalCard } from "./Approvals";
+import { confirmAction } from "../ui/kit";
 import { t, tn, locale } from "../i18n";
 
 // The 3D scene is the heaviest part of the app; load it only when shown (PRD 17.1).
@@ -289,8 +290,8 @@ function Office({ dept, state, onClose }: { dept: Department; state: AgentState;
         {dept.id !== "board" && dept.id !== "ceo" && (
           <button
             className="btn btn-ghost btn-small"
-            onClick={() => {
-              if (window.confirm(t("Close the {floor} floor? Its folder and approved work stay on disk, and you can open it again.", { floor: t(dept.name) }))) {
+            onClick={async () => {
+              if (await confirmAction({ title: t("Close the {floor} floor?", { floor: t(dept.name) }), body: t("Close the {floor} floor? Its folder and approved work stay on disk, and you can open it again.", { floor: t(dept.name) }), confirm: t("Close the floor") })) {
                 onClose();
                 void apply(() => backend.removeFloor(dept.id));
               }

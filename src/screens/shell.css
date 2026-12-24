@@ -426,7 +426,7 @@
 }
 .state-pill.waiting {
   border-color: var(--sunrise);
-  color: var(--sunrise);
+  color: var(--sunrise-text);
 }
 .state-pill.done {
   border-color: var(--done);

@@ -1,8 +1,9 @@
 import { useState } from "react";
 import { DEPARTMENTS } from "../domain/departments";
-import { useStore, waiting } from "../store";
-import { warnings } from "../domain/finance";
-import { t, locale } from "../i18n";
+import { useStore } from "../store";
+import { doNow, type DoItem } from "../domain/doNow";
+import { t, tn, locale } from "../i18n";
+import { Count, EmptyState, Icon } from "../ui/kit";
 
 function greeting(h: number) {
   if (h < 5) return t("Working late");
@@ -18,8 +19,6 @@ export function TodayScreen() {
 
   const dayAgo = Date.now() - 24 * 3600 * 1000;
   const done = snapshot.state.approvals.filter((a) => a.status === "approved" && (a.decidedAt ?? 0) > dayAgo);
-  const needs = waiting(snapshot);
-  const top = needs.slice(0, 3);
   const name = snapshot.state.profile.name || "your company";
   const now = new Date();
 
@@ -34,70 +33,76 @@ export function TodayScreen() {
         </div>
       </header>
 
+      <DoNow />
       <FirstSteps />
-      <HeadsUp />
 
-      <div className="brief">
-        <section className="card brief-col">
-          <h2 className="section-h">{t("Done in the last day")}</h2>
-          {done.length ? (
-            <ul className="plain">
-              {done.map((a) => (
-                <li key={a.id}>
-                  ✓ {a.title} <span className="muted">· {t(DEPARTMENTS[a.departmentId].name)}</span>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="muted">{t("Nothing finished yet. That's normal on day zero.")}</p>
-          )}
-        </section>
-
-        <section className="card brief-col">
-          <h2 className="section-h">{t("Needs you")}</h2>
-          {needs.length ? (
-            <p>
-              <span className="badge">{needs.length}</span> {needs.length === 1 ? t("item is waiting on your Approvals desk.") : t("items are waiting on your Approvals desk.")}
-            </p>
-          ) : (
-            <p className="muted">{t("Nothing. The desk is clear.")}</p>
-          )}
-        </section>
-
-        <section className="card brief-col brief-top">
-          <h2 className="section-h">{t("Today's top three")}</h2>
-          {top.length ? (
-            <ol>
-              {top.map((a) => (
-                <li key={a.id}>
-                  {t("Check")}{" "}<strong>{a.title}</strong> <span className="muted">· {t(DEPARTMENTS[a.departmentId].name)}</span>
-                </li>
-              ))}
-            </ol>
-          ) : (
-            <ol>
-              <li>{t("Open the files your floors produced and fill in the [brackets].")}</li>
-              <li>{t("Step into a floor and read its charter.")}</li>
-              <li>{t("Ask your company for something with")}{" "}<kbd>Ctrl K</kbd>{t(". With an AI provider connected, the right floor prepares it.")}</li>
-            </ol>
-          )}
-          <div className="brief-actions">
-            {top.length ? (
-              <button className="btn btn-primary" onClick={() => go("approvals")}>
-                {t("Start with the first one")}
-              </button>
-            ) : (
-              <button className="btn btn-primary" onClick={() => go("files")}>
-                {t("Open the files")}
-              </button>
-            )}
-            <button className="btn btn-ghost" onClick={() => selectFloor("ceo", true)}>
-              {t("Visit the CEO office")}
-            </button>
-          </div>
-        </section>
-      </div>
+      <section className="card brief-col today-done">
+        <h2 className="section-h">{t("Done in the last day")}</h2>
+        {done.length ? (
+          <ul className="plain">
+            {done.map((a) => (
+              <li key={a.id}>
+                <Icon name="check" size={14} /> {a.title} <span className="muted">· {t(DEPARTMENTS[a.departmentId].name)}</span>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="muted">{t("Nothing finished yet. That's normal on day zero.")}</p>
+        )}
+        <div className="brief-actions">
+          <button className="btn btn-ghost btn-small" onClick={() => selectFloor("ceo", true)}>
+            {t("Visit the CEO office")}
+          </button>
+          <button className="btn btn-ghost btn-small" onClick={() => go("files")}>
+            {t("Open the files")}
+          </button>
+        </div>
+      </section>
     </div>
+  );
+}
+
+/** PRODUCT-REVIEW §2.2: one ranked list of what waits for the owner. */
+function DoNow() {
+  const { snapshot, go, openAsk } = useStore();
+  if (!snapshot) return null;
+  const list = doNow(snapshot);
+  const run = (item: DoItem) => (item.action.kind === "go" ? go(item.action.screen) : openAsk({ text: item.action.text, departmentId: item.action.departmentId }));
+  return (
+    <section className="card do-now" aria-labelledby="do-now-h">
+      <header className="do-now-head">
+        <h2 id="do-now-h" className="section-h">
+          {t("Do now")}
+        </h2>
+        {list.length > 0 && <Count n={list.length} label={tn(list.length, "{n} thing needs you", "{n} things need you")} />}
+      </header>
+      {list.length ? (
+        <ol className="do-list">
+          {list.map((item, i) => (
+            <li key={item.id} className="do-item">
+              <span className={`do-icon ${i === 0 ? "first" : ""}`}>
+                <Icon name={item.icon} />
+              </span>
+              <span className="do-text">{t(item.text, item.vars)}</span>
+              <button className={`btn btn-small ${i === 0 ? "btn-primary" : ""}`} onClick={() => run(item)}>
+                {t(item.button)}
+              </button>
+            </li>
+          ))}
+        </ol>
+      ) : (
+        <EmptyState
+          icon={<Icon name="check" size={24} />}
+          title={t("Nothing needs you right now.")}
+          body={t("Your floors keep working on what you asked. Ask for something new with Ctrl K.")}
+          action={
+            <button className="btn btn-small" onClick={() => openAsk({ text: "", departmentId: null })}>
+              {t("Ask your company")}
+            </button>
+          }
+        />
+      )}
+    </section>
   );
 }
 
@@ -153,29 +158,6 @@ function FirstSteps() {
                 {s.action.label}
               </button>
             )}
-          </li>
-        ))}
-      </ul>
-    </section>
-  );
-}
-
-/** STRATEGY §4.1: real signals from local data, never invented. */
-function HeadsUp() {
-  const { snapshot, go } = useStore();
-  if (!snapshot) return null;
-  const list = warnings(snapshot);
-  if (!list.length) return null;
-  return (
-    <section className="card heads-up" aria-label={t("Heads-up")}>
-      <h2 className="section-h">{t("Heads-up")}</h2>
-      <ul className="plain">
-        {list.slice(0, 6).map((w) => (
-          <li key={w.id}>
-            <span aria-hidden>⚑</span> {t(w.text, w.vars)}{" "}
-            <button className="link small" onClick={() => go(w.screen)}>
-              {t("Open")}
-            </button>
           </li>
         ))}
       </ul>

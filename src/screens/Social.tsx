@@ -6,6 +6,7 @@ import type { NetworkId, Post, PostInput } from "../domain/types";
 import { fmtDate, t, tn, locale } from "../i18n";
 import { skillsFor, useStore } from "../store";
 import { openLink } from "../ui/links";
+import { confirmAction } from "../ui/kit";
 import "./social.css";
 
 // Known messages are translated; others (from providers or the system) are shown as they come.
@@ -326,8 +327,8 @@ function Editor({ initial, saved, accounts, onClose }: { initial: PostInput; sav
         {live && (
           <button
             className="btn btn-ghost"
-            onClick={() => {
-              if (window.confirm(t("Remove this post from the plan?"))) {
+            onClick={async () => {
+              if (await confirmAction({ title: t("Remove this post from the plan?"), confirm: t("Remove"), tone: "danger" })) {
                 void apply(() => backend.socialDelete(live.id));
                 onClose();
               }
