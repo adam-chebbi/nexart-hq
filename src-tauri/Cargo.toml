@@ -1,6 +1,6 @@
 [package]
 name = "nexart-hq"
-version = "2.1.0"
+version = "2.2.0"
 description = "Nexart HQ: your whole company on your desktop"
 authors = ["Adam CHEBBI"]
 edition = "2024"
