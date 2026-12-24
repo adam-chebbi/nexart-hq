@@ -2,9 +2,7 @@ import { useEffect, useState } from "react";
 import { backend } from "../backend";
 import { MODE_LABEL, TOOL_PRESETS, joinArgs, modeOf, splitArgs, type McpServer, type McpServerStatus, type ToolMode, type ToolPreset } from "../domain/tools";
 import { t } from "../i18n";
-import { EmptyState, Icon, PageHead, confirmAction } from "../ui/kit";
-import "./money.css";
-import "./connections.css";
+import { confirmAction, EmptyState, Icon, PageHead, Pill } from "../design/kit";
 
 // Settings → Connections (STRATEGY §5): MCP both ways, all local and free.
 
@@ -149,7 +147,7 @@ function Connections() {
                   <tr key={tool.name}>
                     <td>
                       <code>{tool.name}</code>
-                      {tool.readOnly && <span className="badge">{t("reads only")}</span>}
+                      {tool.readOnly && <Pill>{t("reads only")}</Pill>}
                       <div className="small muted">{tool.description.slice(0, 160)}</div>
                     </td>
                     <td className="conn-mode">
@@ -173,7 +171,7 @@ function Connections() {
 
       {draft ? (
         <div className="conn-form">
-          <div className="money-grid">
+          <div className="form-grid">
             <label className="field">
               <span className="small">{t("Name")}</span>
               <input value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} />

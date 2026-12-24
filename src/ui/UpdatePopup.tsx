@@ -80,14 +80,14 @@ export function UpdatePopup() {
   const { info } = view;
 
   return (
-    <div className="update-popup card" role="alertdialog" aria-live="polite" aria-labelledby="update-title">
+    <div className="popover-notice update-popup" role="alertdialog" aria-live="polite" aria-labelledby="update-title">
       <h2 id="update-title" className="title">{t("New version: {v}", { v: info.version })}</h2>
       <p className="muted small">{t("You have {c}. The update is signed and checked before it is installed. Your company files are not touched.", { c: info.current })}</p>
       {info.notes && <p className="small update-notes">{info.notes.slice(0, 400)}</p>}
       {view.kind === "countdown" && <p className="small">{t("Installing in {n} s. The app restarts by itself.", { n: view.left })}</p>}
       {view.kind === "installing" && <p className="small">{t("Downloading and checking the signature…")}</p>}
-      {view.kind === "error" && <p className="small error">{view.error}</p>}
-      <div className="update-actions">
+      {view.kind === "error" && <p className="small error" role="alert">{view.error}</p>}
+      <div className="modal-foot">
         {view.kind !== "installing" && (
           <>
             <button className="btn btn-small" onClick={later}>

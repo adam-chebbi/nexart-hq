@@ -1,5 +1,5 @@
 import type { Screen } from "../store";
-import type { IconName } from "../ui/icons";
+import type { IconName } from "../design/icons";
 
 // Four places instead of eleven screens (PRODUCT-REVIEW §2.1): the owner
 // learns where to go, not a list of features. Labels are translated where shown.

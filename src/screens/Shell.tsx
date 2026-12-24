@@ -17,7 +17,7 @@ import { MoneyScreen } from "./Money";
 import { InboxScreen } from "./Inbox";
 import { NAV, PLACES, placeOf, type Place } from "./nav";
 import { ConnectionsScreen } from "./Connections";
-import { ConfirmHost, Icon, Tabs, useFocusTrap } from "../ui/kit";
+import { ConfirmHost, Icon, Menu, Modal, Tabs, ToastHost, useFocusTrap, type MenuItem } from "../design/kit";
 import { warnings } from "../domain/finance";
 import { QuickAiSetup } from "./QuickAiSetup";
 import { useCompanion } from "../ui/companion";
@@ -25,13 +25,56 @@ import { t, tn } from "../i18n";
 import { FilesScreen } from "./Files";
 import { TodayScreen } from "./Today";
 import { TowerScreen } from "./TowerScreen";
-import "./shell.css";
+import { SHORTCUTS } from "./shortcuts";
 
+
+const COLLAPSE_KEY = "nexart.sidebar";
+const SMALL_WINDOW = 1100;
+
+function readCollapsed(): boolean | null {
+  try {
+    const v = localStorage.getItem(COLLAPSE_KEY);
+    return v === null ? null : v === "1";
+  } catch {
+    return null;
+  }
+}
+
+/** The sidebar folds to icons: by choice (Ctrl+B) or by itself in a small window. */
+function useSidebar() {
+  const [chosen, setChosen] = useState<boolean | null>(readCollapsed);
+  const [small, setSmall] = useState(() => window.innerWidth < SMALL_WINDOW);
+  useEffect(() => {
+    const onResize = () => setSmall(window.innerWidth < SMALL_WINDOW);
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
+  const collapsed = chosen ?? small;
+  const toggle = () => {
+    const next = !collapsed;
+    setChosen(next);
+    try {
+      localStorage.setItem(COLLAPSE_KEY, next ? "1" : "0");
+    } catch {
+      /* the choice lasts until the window closes */
+    }
+  };
+  return { collapsed, toggle };
+}
+
+function typing(e: KeyboardEvent) {
+  const el = e.target as HTMLElement | null;
+  return !!el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
+}
 
 export function Shell() {
   const { snapshot, screen, go, error, clearError, ask, ai, stopAi, aiSetup } = useStore();
   useCompanion();
   const [palette, setPalette] = useState(false);
+  const [keys, setKeys] = useState(false);
+  const sidebar = useSidebar();
+  const toggleRef = useRef(sidebar.toggle);
+  toggleRef.current = sidebar.toggle;
   const pending = waiting(snapshot).length;
   const heads = snapshot ? warnings(snapshot).length : 0;
   const place = placeOf(screen);
@@ -46,6 +89,14 @@ export function Shell() {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         setPalette((p) => !p);
+      }
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === "b") {
+        e.preventDefault();
+        toggleRef.current();
+      }
+      if ((e.key === "?" && !typing(e)) || e.key === "F1") {
+        e.preventDefault();
+        setKeys(true);
       }
       // Emergency stop (PRD X4): works from anywhere.
       if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === "s") {
@@ -71,16 +122,27 @@ export function Shell() {
   const company = snapshot.state.profile.name || t("My Company");
 
   return (
-    <div className="shell">
+    <div className={`shell ${sidebar.collapsed ? "collapsed" : ""}`}>
+      <a className="skip-link" href="#main">
+        {t("Skip to content")}
+      </a>
       <TopBar company={company} onAsk={() => setPalette(true)} />
       <nav className="sidebar" aria-label={t("Main")}>
         {PLACES.map((p) => {
           const n = p.screens.reduce((sum, s) => sum + (counts[s] ?? 0), 0);
           return (
-            <button key={p.id} className={`nav ${place === p.id ? "on" : ""}`} aria-current={place === p.id ? "page" : undefined} onClick={() => goPlace(p.id)} title={`Alt+${p.key}`}>
+            <button
+              key={p.id}
+              className={`nav ${place === p.id ? "on" : ""}`}
+              aria-current={place === p.id ? "page" : undefined}
+              aria-label={sidebar.collapsed ? t(p.label) : undefined}
+              onClick={() => goPlace(p.id)}
+              data-tip={sidebar.collapsed ? `${t(p.label)} · Alt+${p.key}` : undefined}
+              title={sidebar.collapsed ? undefined : `Alt+${p.key}`}
+            >
               <span className="nav-label">
-                <Icon name={p.icon} />
-                {t(p.label)}
+                <Icon name={p.icon} size={18} />
+                <span className="nav-text">{t(p.label)}</span>
               </span>
               {n > 0 && (
                 <span className="badge" aria-label={t("{n} waiting", { n })}>
@@ -92,19 +154,31 @@ export function Shell() {
         })}
         <div className="sidebar-foot">
           {ai?.provider && ai.model && ai.keys[ai.provider] ? (
-            <p className="small">
-              <span className="ok">●</span> {t("AI: {name}", { name: providerInfo(ai.provider).name })}
-              <br />
-              <code className="muted">{ai.model}</code>
+            <p className="small" title={`${providerInfo(ai.provider).name} · ${ai.model}`}>
+              <span className="dot done" aria-hidden />{" "}
+              <span className="foot-text">
+                {t("AI: {name}", { name: providerInfo(ai.provider).name })}
+                <br />
+                <code className="muted truncate">{ai.model}</code>
+              </span>
             </p>
           ) : (
             <p className="muted small">
-              {t("No AI connected. Agents use templates.")}{" "}
+              <span className="foot-text">{t("No AI connected. Agents use templates.")} </span>
               <button className="link" onClick={() => useStore.getState().openAiSetup(true)}>
                 {t("Connect one")}
               </button>
             </p>
           )}
+          <button
+            className="btn btn-ghost btn-small btn-icon collapse-btn"
+            onClick={sidebar.toggle}
+            aria-label={sidebar.collapsed ? t("Show the menu labels") : t("Fold the menu")}
+            aria-expanded={!sidebar.collapsed}
+            data-tip={`${sidebar.collapsed ? t("Show the menu labels") : t("Fold the menu")} · Ctrl+B`}
+          >
+            <Icon name={sidebar.collapsed ? "expand" : "collapse"} />
+          </button>
         </div>
       </nav>
 
@@ -128,15 +202,20 @@ export function Shell() {
 
       <StatusBar />
 
-      {error && (
-        <div className="toast" role="alert">
-          <span>{error}</span>
-          <button className="btn btn-ghost btn-small" onClick={clearError}>
-            {t("Dismiss")}
-          </button>
-        </div>
-      )}
-      {palette && <CommandPalette onClose={() => setPalette(false)} />}
+      <ToastHost
+        extra={
+          error && (
+            <div className="toast toast-error" role="alert">
+              <span>{error}</span>
+              <button className="btn btn-ghost btn-small" onClick={clearError}>
+                {t("Dismiss")}
+              </button>
+            </div>
+          )
+        }
+      />
+      {palette && <CommandPalette onClose={() => setPalette(false)} onKeys={() => setKeys(true)} />}
+      {keys && <ShortcutsHelp onClose={() => setKeys(false)} />}
       {ask && <AskPanel />}
       {aiSetup && <QuickAiSetup />}
       <ConfirmHost />
@@ -161,6 +240,10 @@ function TopBar({ company, onAsk }: { company: string; onAsk(): void }) {
   const theme = useTheme();
   const { simpleView, setSimpleView, closeCompany, ai, working, stopAi, resumeAi, lang, setLang } = useStore();
   const [menu, setMenu] = useState(false);
+  const companyMenu: MenuItem[] = [
+    ...(backend.kind === "desktop" ? [{ label: t("Open the company folder"), run: () => void backend.reveal().catch(() => {}) }] : []),
+    { label: t("Start another company…"), hint: t("This company's files stay where they are."), run: () => void closeCompany(), separated: backend.kind === "desktop" },
+  ];
 
   return (
     <header className="topbar">
@@ -170,30 +253,13 @@ function TopBar({ company, onAsk }: { company: string; onAsk(): void }) {
       </div>
       <div className="company-switch">
         <button className="btn btn-ghost" aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu((m) => !m)}>
-          {company} <span aria-hidden>▾</span>
+          <span className="truncate">{company}</span> <Icon name="down" size={14} />
         </button>
-        {menu && (
-          <div className="menu card" role="menu" onMouseLeave={() => setMenu(false)}>
-            {backend.kind === "desktop" && (
-              <button role="menuitem" onClick={() => backend.reveal().catch(() => {})}>
-                {t("Open the company folder")}
-              </button>
-            )}
-            <button
-              role="menuitem"
-              onClick={() => {
-                setMenu(false);
-                void closeCompany();
-              }}
-            >
-              {t("Start another company…")}
-              <span className="muted small">{t("This company's files stay where they are.")}</span>
-            </button>
-          </div>
-        )}
+        {menu && <Menu label={company} items={companyMenu} onClose={() => setMenu(false)} />}
       </div>
       <button className="ask-bar" onClick={onAsk}>
-        <span className="muted">{t("Ask your company, or jump anywhere…")}</span>
+        <Icon name="search" />
+        <span className="truncate">{t("Ask your company, or jump anywhere…")}</span>
         <kbd>Ctrl K</kbd>
       </button>
       <div className="topbar-tools">
@@ -207,7 +273,7 @@ function TopBar({ company, onAsk }: { company: string; onAsk(): void }) {
             onClick={() => void stopAi()}
             title={t("Emergency stop: cancel all AI work now (Ctrl+Shift+S)")}
           >
-            ■ {t("Stop AI")}
+            <Icon name="stop" size={14} /> {t("Stop AI")}
           </button>
         )}
         <button className="btn btn-ghost btn-small" aria-pressed={simpleView} onClick={() => setSimpleView(!simpleView)} title={t("A complete 2D view with the same functions")}>
@@ -221,8 +287,13 @@ function TopBar({ company, onAsk }: { company: string; onAsk(): void }) {
         >
           {lang === "fr" ? "EN" : "FR"}
         </button>
-        <button className="btn btn-ghost btn-small" onClick={() => setTheme(theme === "dark" ? "light" : "dark")} aria-label={theme === "dark" ? t("Switch to the light theme") : t("Switch to the dark theme")}>
-          ◐
+        <button
+          className="btn btn-ghost btn-small btn-icon"
+          onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
+          aria-label={theme === "dark" ? t("Switch to the light theme") : t("Switch to the dark theme")}
+          data-tip={theme === "dark" ? t("Switch to the light theme") : t("Switch to the dark theme")}
+        >
+          <Icon name={theme === "dark" ? "sun" : "moon"} />
         </button>
       </div>
     </header>
@@ -262,7 +333,7 @@ interface Command {
 }
 
 /** Ctrl+K: search, open, jump, or ask the company (PRD 9.3). */
-function CommandPalette({ onClose }: { onClose(): void }) {
+function CommandPalette({ onClose, onKeys }: { onClose(): void; onKeys(): void }) {
   const { snapshot, go, selectFloor, setSimpleView, simpleView, openAsk } = useStore();
   const [q, setQ] = useState("");
   const [active, setActive] = useState(0);
@@ -280,13 +351,15 @@ function CommandPalette({ onClose }: { onClose(): void }) {
       ...floors(snapshot).map((f) => ({ label: t(f.name), hint: t("Step into floor"), run: () => selectFloor(f.id as DepartmentId, true) })),
       ...waiting(snapshot).map((a) => ({ label: a.title, hint: t("Check"), run: () => go("approvals") })),
       { label: simpleView ? t("3D view") : t("Simple view"), hint: t("Switch"), run: () => setSimpleView(!simpleView) },
+      { label: t("Print this page"), hint: "Ctrl+P", run: () => setTimeout(() => window.print(), 50) },
+      { label: t("Keyboard shortcuts"), hint: "?", run: onKeys },
     ];
     const needle = q.trim().toLowerCase();
     const ask: Command = { label: needle ? t("Ask your company: “{q}”", { q: q.trim() }) : t("Ask your company…"), hint: t("AI"), run: () => openAsk({ text: q.trim(), departmentId: null }) };
     if (!needle) return [ask, ...list];
     // Anything typed can become a request; matching shortcuts come first.
     return [...list.filter((c) => c.label.toLowerCase().includes(needle)), ask];
-  }, [q, snapshot, go, selectFloor, setSimpleView, simpleView, openAsk]);
+  }, [q, snapshot, go, selectFloor, setSimpleView, simpleView, openAsk, onKeys]);
 
   useEffect(() => input.current?.focus(), []);
   useEffect(() => setActive(0), [q]);
@@ -298,8 +371,8 @@ function CommandPalette({ onClose }: { onClose(): void }) {
   };
 
   return (
-    <div className="palette-backdrop" onMouseDown={onClose}>
-      <div ref={box} className="palette card" role="dialog" aria-modal="true" aria-label={t("Ask or jump")} onMouseDown={(e) => e.stopPropagation()}>
+    <div className="overlay overlay-top" onMouseDown={onClose}>
+      <div ref={box} className="palette" role="dialog" aria-modal="true" aria-label={t("Ask or jump")} onMouseDown={(e) => e.stopPropagation()}>
         <input
           ref={input}
           className="palette-input"
@@ -327,5 +400,30 @@ function CommandPalette({ onClose }: { onClose(): void }) {
         </ul>
       </div>
     </div>
+  );
+}
+
+/** ? or F1: every shortcut on one page. */
+function ShortcutsHelp({ onClose }: { onClose(): void }) {
+  return (
+    <Modal title={t("Keyboard shortcuts")} onClose={onClose} size="lg">
+      <div className="shortcuts">
+        {SHORTCUTS.map((g) => (
+          <section key={g.group}>
+            <h3 className="section-h">{t(g.group)}</h3>
+            <dl>
+              {g.keys.map(([k, what]) => (
+                <div key={k + what} className="shortcut-row">
+                  <dt>
+                    <kbd>{k}</kbd>
+                  </dt>
+                  <dd>{t(what)}</dd>
+                </div>
+              ))}
+            </dl>
+          </section>
+        ))}
+      </div>
+    </Modal>
   );
 }

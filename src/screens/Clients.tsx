@@ -5,8 +5,7 @@ import type { Lead, LeadStatus } from "../domain/types";
 import { fmtDate, t, tn } from "../i18n";
 import { useStore } from "../store";
 import { openLink } from "../ui/links";
-import { confirmAction } from "../ui/kit";
-import "./social.css";
+import { Alert, confirmAction } from "../design/kit";
 
 // Known messages are translated; others (from providers or the system) are shown as they come.
 const message = (e: unknown) => t(e instanceof Error ? e.message : String(e));
@@ -64,7 +63,7 @@ export function ClientsScreen() {
   const shown = saved.filter((l) => filter === "all" || l.status === filter);
 
   return (
-    <div className="page clients">
+    <div className="page page-wide clients">
       <header className="page-head">
         <div>
           <h1 className="title page-title">{t("Find clients")}</h1>
@@ -106,7 +105,7 @@ export function ClientsScreen() {
         <button className="btn btn-primary" disabled={busy || !place.trim() || backend.kind !== "desktop"}>
           {busy ? t("Searching…") : t("Search")}
         </button>
-        <label className="check small" style={{ gridColumn: "1 / -1" }}>
+        <label className="check small span2">
           <input type="checkbox" checked={withoutWebsite} onChange={(e) => setWithoutWebsite(e.target.checked)} />
           {t("Only businesses with no website listed (they may need one)")}
         </label>
@@ -118,9 +117,7 @@ export function ClientsScreen() {
       </div>
 
       {error && (
-        <p className="panel-warn small" role="alert">
-          {error}
-        </p>
+        <Alert tone="error">{error}</Alert>
       )}
 
       {found && (

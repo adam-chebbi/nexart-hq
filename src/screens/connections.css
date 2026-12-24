@@ -1,20 +1,20 @@
 .connections {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: var(--space-3);
 }
 .conn {
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  padding: 10px 12px;
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-md);
+  padding: var(--space-3) var(--space-3);
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--space-2);
 }
 .conn-head {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   flex-wrap: wrap;
 }
 .conn-head code {
@@ -27,53 +27,53 @@
   vertical-align: top;
 }
 .conn-tools .badge {
-  margin-left: 6px;
+  margin-inline-start: var(--space-1-5);
 }
 .conn-mode {
   width: 160px;
-  text-align: right;
+  text-align: end;
 }
 .conn-sub {
-  margin: 4px 0 0;
+  margin: var(--space-1) 0 0;
 }
 .conn-presets {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
-  gap: 8px;
+  gap: var(--space-2);
 }
 .conn-preset {
-  text-align: left;
+  text-align: start;
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  padding: 10px 12px;
+  gap: var(--space-1);
+  padding: var(--space-3) var(--space-3);
   cursor: pointer;
   color: inherit;
 }
 .conn-preset:hover {
-  border-color: var(--sunrise);
+  border-color: var(--color-accent);
 }
 .conn-form {
-  border: 1px dashed var(--line);
-  border-radius: var(--radius);
-  padding: 10px 12px;
+  border: var(--border-width) dashed var(--color-border);
+  border-radius: var(--radius-md);
+  padding: var(--space-3) var(--space-3);
 }
 .conn-serve {
-  border-top: 1px solid var(--line);
-  padding-top: 12px;
+  border-block-start: var(--border-width) solid var(--color-border);
+  padding-top: var(--space-3);
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--space-2);
 }
 .conn-snippet {
   margin: 0;
-  padding: 10px;
-  background: var(--raised);
-  border-radius: var(--radius);
+  padding: var(--space-3);
+  background: var(--color-surface-raised);
+  border-radius: var(--radius-md);
   overflow-x: auto;
 }
 .approval-json {
   white-space: pre-wrap;
   font-family: var(--mono, ui-monospace, monospace);
-  font-size: 13px;
+  font-size: var(--text-sm);
 }

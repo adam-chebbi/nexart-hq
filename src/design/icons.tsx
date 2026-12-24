@@ -16,10 +16,23 @@ import {
   Search,
   Settings,
   Sparkles,
-  Square,
+  OctagonX,
   Users,
   Briefcase,
   ListChecks,
+  Info,
+  CircleCheck,
+  TriangleAlert,
+  X,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Keyboard,
+  Copy,
+  Printer,
+  Sun,
+  Moon,
+  Ellipsis,
+  ChevronDown,
   type LucideIcon,
 } from "lucide-react";
 
@@ -43,12 +56,28 @@ const ICONS = {
   check: Check,
   alert: CircleAlert,
   doc: FileText,
-  stop: Square,
+  stop: OctagonX,
+  info: Info,
+  success: CircleCheck,
+  warning: TriangleAlert,
+  close: X,
+  collapse: PanelLeftClose,
+  expand: PanelLeftOpen,
+  keyboard: Keyboard,
+  copy: Copy,
+  print: Printer,
+  sun: Sun,
+  moon: Moon,
+  more: Ellipsis,
+  down: ChevronDown,
 } satisfies Record<string, LucideIcon>;
 
 export type IconName = keyof typeof ICONS;
 
-export function Icon({ name, size = 16, label }: { name: IconName; size?: number; label?: string }) {
+/** Sizes follow --icon-sm/md/lg/xl in tokens.css. */
+export const ICON_SIZE = { sm: 14, md: 16, lg: 20, xl: 28 } as const;
+
+export function Icon({ name, size = ICON_SIZE.md, label }: { name: IconName; size?: number; label?: string }) {
   const C = ICONS[name];
   return <C size={size} strokeWidth={1.75} aria-hidden={label ? undefined : true} aria-label={label} role={label ? "img" : undefined} />;
 }

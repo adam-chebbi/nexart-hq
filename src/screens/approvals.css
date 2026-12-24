@@ -1,0 +1,89 @@
+/* Approvals: the approval card and review mode. */
+.approval {
+  padding: var(--space-4) var(--space-5);
+  margin-bottom: var(--space-3);
+}
+.approval.active {
+  border-color: var(--color-border-strong);
+}
+.approval-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+.approval-title {
+  flex: 1;
+  min-width: 0;
+}
+.approval-title h3 {
+  font-size: var(--text-md);
+}
+.approval-title p {
+  margin: 0;
+}
+.facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: var(--space-2) var(--space-4);
+  margin: var(--space-4) 0;
+}
+.facts dt {
+  font-size: var(--text-xs);
+  text-transform: uppercase;
+  letter-spacing: var(--tracking-caps);
+  color: var(--color-text-muted);
+}
+.facts dd {
+  margin: 0;
+  font-size: var(--text-sm);
+}
+.approval-content {
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-raised);
+  max-height: 320px;
+  overflow: auto;
+}
+.approval-json {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  white-space: pre-wrap;
+  user-select: text;
+}
+.approval-edit {
+  width: 100%;
+  height: auto;
+  padding: var(--space-3) var(--space-4);
+  border-color: var(--color-border-strong);
+  font-size: var(--text-md);
+  line-height: var(--leading-relaxed);
+  resize: vertical;
+}
+.approval-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+}
+.approvals-floors {
+  margin-bottom: var(--space-3);
+}
+.history {
+  margin-top: var(--space-8);
+}
+
+/* Review mode: one approval at a time. */
+.review-mode {
+  max-width: 820px;
+  margin: 0 auto;
+}
+.review-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin-bottom: var(--space-3);
+}
+.review-head .progress {
+  flex: 1;
+}

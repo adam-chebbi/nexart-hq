@@ -1,5 +1,5 @@
-import { useRef, useState } from "react";
-import { useFocusTrap } from "../ui/kit";
+import { useState } from "react";
+import { Alert, Modal, Pill } from "../design/kit";
 import { backend } from "../backend";
 import { providerInfo, sortModels, type ModelInfo, type ProviderId } from "../domain/providers";
 import { t } from "../i18n";
@@ -52,8 +52,6 @@ function pickModel(choice: Choice, list: ModelInfo[]): string | null {
 type Phase = { kind: "pick" } | { kind: "key"; choice: Choice } | { kind: "working"; choice: Choice; what: string } | { kind: "done"; choice: Choice; model: string } | { kind: "error"; choice: Choice; error: string };
 
 export function QuickAiSetup() {
-  const box = useRef<HTMLElement>(null);
-  useFocusTrap(box);
   const { setAi, saveAi, openAiSetup } = useStore();
   const [phase, setPhase] = useState<Phase>({ kind: "pick" });
   const [key, setKey] = useState("");
@@ -86,23 +84,16 @@ export function QuickAiSetup() {
   };
 
   return (
-    <div className="modal-back" role="presentation" onClick={close}>
-      <section ref={box} className="modal card quick-ai" role="dialog" aria-modal="true" aria-labelledby="quick-ai-title" onClick={(e) => e.stopPropagation()}>
-        <header className="modal-head">
-          <h2 id="quick-ai-title" className="title">{t("Get a free AI key in 2 minutes")}</h2>
-          <button className="btn btn-ghost btn-small" onClick={close} aria-label={t("Close")}>
-            ✕
-          </button>
-        </header>
+    <Modal title={t("Get a free AI key in 2 minutes")} onClose={close} className="quick-ai">
 
         {phase.kind === "pick" && (
           <>
             <p className="muted small">{t("Your agents write with the AI provider you connect. These three have a free option. The key stays in your system vault.")}</p>
             <div className="quick-ai-choices">
               {CHOICES.map((c) => (
-                <button key={c.id} className="card quick-ai-choice" onClick={() => setPhase({ kind: "key", choice: c })}>
+                <button key={c.id} className="choice choice-stack" onClick={() => setPhase({ kind: "key", choice: c })}>
                   <strong>{providerInfo(c.id).name}</strong>
-                  <span className="cost cost-free-models">{t("Free")}</span>
+                  <Pill tone="success">{t("Free")}</Pill>
                   <span className="muted small">{t(c.free)}</span>
                 </button>
               ))}
@@ -140,7 +131,7 @@ export function QuickAiSetup() {
               </button>
             </div>
             {phase.kind === "working" && <p className="small">{phase.what}</p>}
-            {phase.kind === "error" && <p className="small error">{phase.error}</p>}
+            {phase.kind === "error" && <Alert tone="error">{phase.error}</Alert>}
             <button className="link small" onClick={() => setPhase({ kind: "pick" })}>
               {t("Choose another provider")}
             </button>
@@ -151,14 +142,13 @@ export function QuickAiSetup() {
           <>
             <p>{t("Connected. Your agents now use {provider} · {model}.", { provider: providerInfo(phase.choice.id).name, model: phase.model })}</p>
             <p className="muted small">{t("You can change the model or add other providers in Settings at any time.")}</p>
-            <div className="update-actions">
+            <div className="modal-foot">
               <button className="btn btn-primary" onClick={close}>
                 {t("Done")}
               </button>
             </div>
           </>
         )}
-      </section>
-    </div>
+    </Modal>
   );
 }

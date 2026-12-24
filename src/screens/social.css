@@ -1,86 +1,76 @@
-.tabs {
-  display: flex;
-  gap: 4px;
-}
-.tabs .on {
-  background: var(--raised);
-  border-color: var(--line);
-}
 .week-bar {
   display: flex;
   align-items: center;
-  gap: 8px;
-  margin: 8px 0 12px;
+  gap: var(--space-2);
+  margin: var(--space-2) 0 var(--space-3);
   flex-wrap: wrap;
 }
-.spacer {
-  flex: 1;
-}
+
 .calendar {
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
-  gap: 6px;
-  margin-bottom: 16px;
+  gap: var(--space-1-5);
+  margin-bottom: var(--space-4);
 }
 .cal-day {
   min-height: 150px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: var(--panel);
-  padding: 6px;
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  padding: var(--space-1-5);
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--space-1);
 }
 .cal-day.today {
-  border-color: var(--sunrise);
+  border-color: var(--color-accent);
 }
 .cal-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  font-size: 12px;
-  color: var(--muted);
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
   text-transform: capitalize;
 }
 .cal-post {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 2px;
-  text-align: left;
-  padding: 6px 8px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: var(--raised);
+  gap: var(--space-0-5);
+  text-align: start;
+  padding: var(--space-1-5) var(--space-2);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-raised);
   cursor: grab;
 }
 .cal-post .dot {
   width: 8px;
   height: 8px;
-  border-radius: 4px;
-  background: var(--sunrise);
+  border-radius: var(--radius-sm);
+  background: var(--color-accent);
 }
 .cal-post .dot.ok {
-  background: var(--done);
+  background: var(--color-success);
 }
 .cal-title {
-  font-size: 13px;
+  font-size: var(--text-sm);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   max-width: 100%;
 }
 .editor {
-  padding: 16px 18px;
+  padding: var(--space-4) var(--space-5);
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--space-3);
 }
 .editor-head {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--space-3);
 }
 .editor-head h2 {
   margin: 0;
@@ -88,28 +78,28 @@
 .editor-grid {
   display: grid;
   grid-template-columns: 2fr 1fr;
-  gap: 12px;
+  gap: var(--space-3);
 }
 .nets {
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-md);
   display: flex;
   flex-wrap: wrap;
-  gap: 8px 16px;
-  padding: 8px 12px;
+  gap: var(--space-2) var(--space-4);
+  padding: var(--space-2) var(--space-3);
 }
 .variants {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
-  gap: 10px;
+  gap: var(--space-3);
 }
 .variant {
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  padding: 8px 10px;
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-md);
+  padding: var(--space-2) var(--space-3);
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--space-1-5);
 }
 .variant-head {
   display: flex;
@@ -118,15 +108,12 @@
 .variant-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: var(--space-1-5);
   align-items: center;
 }
 .over {
-  color: var(--blocked);
-  font-weight: 600;
-}
-.ok-text {
-  color: var(--done);
+  color: var(--color-error);
+  font-weight: var(--weight-semibold);
 }
 .accounts {
   max-width: 760px;
@@ -134,25 +121,25 @@
 .account-form {
   display: grid;
   grid-template-columns: 1fr 1fr auto;
-  gap: 10px;
+  gap: var(--space-3);
   align-items: end;
 }
 .leads-table td {
   vertical-align: top;
 }
 .lead-source {
-  font-size: 11px;
+  font-size: var(--text-xs);
 }
 .rule-box {
-  border-left: 3px solid var(--sunrise);
-  padding: 8px 12px;
-  background: var(--sunrise-soft);
-  border-radius: var(--radius);
+  border-inline-start: 3px solid var(--color-accent);
+  padding: var(--space-2) var(--space-3);
+  background: var(--color-accent-soft);
+  border-radius: var(--radius-md);
 }
 .search-form {
   display: grid;
   grid-template-columns: 1.2fr 1.4fr 1fr auto;
-  gap: 10px;
+  gap: var(--space-3);
   align-items: end;
-  padding: 14px 16px;
+  padding: var(--space-4) var(--space-4);
 }

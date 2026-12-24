@@ -1,12 +1,11 @@
 import { useMemo, useState } from "react";
 import { backend } from "../backend";
-import { addDays, daysLate, isoToday, money, nextStatuses, totals } from "../domain/finance";
+import { addDays, daysLate, isoToday, money, nextStatuses, paidByMonth, totals } from "../domain/finance";
 import type { Billing, Doc, DocInput, DocKind, DocStatus, Line } from "../domain/types";
-import { locale, t } from "../i18n";
+import { locale, t, tn } from "../i18n";
 import { useStore } from "../store";
-import "./social.css";
-import { confirmAction } from "../ui/kit";
-import "./money.css";
+import { Alert, confirmAction, Pill, Stat, Tabs, type Tone } from "../design/kit";
+import { BarChart } from "../design/chart";
 
 // Invoices and quotes (STRATEGY §4.1). Made on this computer. The app never
 // sends them and never takes a payment: it prepares, the owner decides.
@@ -57,19 +56,22 @@ export function MoneyScreen() {
   };
 
   return (
-    <div className="page money">
+    <div className="page page-wide money">
       <header className="page-head">
         <div>
           <h1 className="title page-title">{t("Money")}</h1>
           <p className="muted">{t("Invoices and quotes, made on this computer. The app never sends them and never takes a payment: you do.")}</p>
         </div>
-        <div className="tabs" role="tablist">
-          {(["invoice", "quote", "details"] as Tab[]).map((k) => (
-            <button key={k} role="tab" aria-selected={tab === k} className={`btn btn-small ${tab === k ? "on" : "btn-ghost"}`} onClick={() => setTab(k)}>
-              {k === "invoice" ? t("Invoices") : k === "quote" ? t("Quotes") : t("Company details")}
-            </button>
-          ))}
-        </div>
+        <Tabs<Tab>
+          label={t("Money")}
+          value={tab}
+          onChange={setTab}
+          items={[
+            { id: "invoice", label: t("Invoices") },
+            { id: "quote", label: t("Quotes") },
+            { id: "details", label: t("Company details") },
+          ]}
+        />
       </header>
 
       {tab === "details" ? (
@@ -77,12 +79,16 @@ export function MoneyScreen() {
       ) : (
         <>
           {!billing && (
-            <div className="card panel-warn money-note">
-              {t("Add your company details once. They are printed on every invoice and quote.")}{" "}
-              <button className="link" onClick={() => setTab("details")}>
-                {t("Add them")}
-              </button>
-            </div>
+            <Alert
+              tone="accent"
+              action={
+                <button className="btn btn-small" onClick={() => setTab("details")}>
+                  {t("Add them")}
+                </button>
+              }
+            >
+              {t("Add your company details once. They are printed on every invoice and quote.")}
+            </Alert>
           )}
           {tab === "invoice" && <Summary docs={docs} currency={currency} />}
           {editing && editing.kind === tab ? (
@@ -108,6 +114,9 @@ export function MoneyScreen() {
   );
 }
 
+/** A late invoice needs the owner, so it takes sunrise; the rest are plain states. */
+const STATUS_TONE: Record<Doc["status"], Tone> = { draft: "neutral", sent: "info", paid: "success", accepted: "success", declined: "error", cancelled: "neutral" };
+
 function Summary({ docs, currency }: { docs: Doc[]; currency: string }) {
   const lc = locale();
   const month = isoToday().slice(0, 7);
@@ -116,21 +125,20 @@ function Summary({ docs, currency }: { docs: Doc[]; currency: string }) {
   const unpaid = invoices.filter((d) => d.status === "sent");
   const late = unpaid.filter((d) => daysLate(d) > 0);
   const paid = invoices.filter((d) => d.status === "paid" && new Date(d.statusAt).toISOString().slice(0, 7) === month);
+  const byMonth = paidByMonth(docs, currency, 6);
+  const monthName = (k: string, style: "short" | "long") => new Date(`${k}-15T12:00:00Z`).toLocaleDateString(lc, style === "short" ? { month: "short" } : { month: "long", year: "numeric" });
+  const fmt = (v: number) => money(v, currency, lc);
   return (
-    <div className="money-summary">
-      <div className="card stat">
-        <span className="muted small">{t("Waiting to be paid")}</span>
-        <strong>{money(sum(unpaid), currency, lc)}</strong>
+    <section className="money-summary card" aria-label={t("Summary")}>
+      <div className="stats">
+        <Stat label={t("Waiting to be paid")} value={fmt(sum(unpaid))} note={tn(unpaid.length, "{n} invoice", "{n} invoices")} />
+        <Stat label={t("Late")} value={fmt(sum(late))} note={late.length ? tn(late.length, "{n} invoice", "{n} invoices") : t("None")} needs={late.length > 0} />
+        <Stat label={t("Paid this month")} value={fmt(sum(paid))} note={tn(paid.length, "{n} invoice", "{n} invoices")} />
       </div>
-      <div className={`card stat ${late.length ? "stat-warn" : ""}`}>
-        <span className="muted small">{t("Late")}</span>
-        <strong>{money(sum(late), currency, lc)}</strong>
-      </div>
-      <div className="card stat">
-        <span className="muted small">{t("Paid this month")}</span>
-        <strong>{money(sum(paid), currency, lc)}</strong>
-      </div>
-    </div>
+      {invoices.some((d) => d.status === "paid") && (
+        <BarChart title={t("Paid by month")} format={fmt} data={byMonth.map((m) => ({ label: monthName(m.month, "short"), full: monthName(m.month, "long"), value: m.total }))} />
+      )}
+    </section>
   );
 }
 
@@ -194,7 +202,7 @@ function DocList({ docs, onEdit }: { docs: Doc[]; onEdit(d: Doc): void }) {
                 </td>
                 <td className="n">{money(totals(d.items, d.vatRate).total, d.currency, lc)}</td>
                 <td>
-                  <span className={`doc-status doc-${d.status} ${late ? "doc-late" : ""}`}>{late ? t("{n} days late", { n: late }) : t(STATUS_LABEL[d.status])}</span>
+                  <Pill tone={late ? "accent" : STATUS_TONE[d.status]}>{late ? t("{n} days late", { n: late }) : t(STATUS_LABEL[d.status])}</Pill>
                 </td>
                 <td className="doc-actions">
                   {d.status === "draft" ? (
@@ -270,7 +278,7 @@ function Editor({ doc, onSave, onClose }: { doc: DocInput; onSave(d: DocInput): 
           {t("Close")}
         </button>
       </header>
-      <div className="money-grid">
+      <div className="form-grid">
         <label className="field">
           <span className="small">{t("Client")}</span>
           <input value={d.client.name} onChange={(e) => set({ client: { ...d.client, name: e.target.value } })} placeholder={t("Business or person")} />
@@ -332,7 +340,7 @@ function Editor({ doc, onSave, onClose }: { doc: DocInput; onSave(d: DocInput): 
       </button>
 
       <div className="money-foot">
-        <div className="money-grid">
+        <div className="form-grid">
           <label className="field">
             <span className="small">{t("VAT rate (%)")}</span>
             <input type="number" min={0} max={100} step="0.1" value={d.vatRate} onChange={(e) => set({ vatRate: Number(e.target.value) })} />
@@ -364,7 +372,7 @@ function Editor({ doc, onSave, onClose }: { doc: DocInput; onSave(d: DocInput): 
         </table>
       </div>
       <p className="muted small">{t("Saved as a draft without a number. Issue it from the list when it is right.")}</p>
-      <div className="update-actions">
+      <div className="form-actions">
         <button className="btn btn-primary" disabled={!ready} onClick={() => void onSave(d)}>
           {t("Save draft")}
         </button>
@@ -382,7 +390,7 @@ function BillingForm({ billing, onSaved }: { billing: Billing | null; onSaved():
   return (
     <section className="card money-editor">
       <p className="muted small">{t("Printed on every invoice and quote. Check the legal mentions your country requires (for example a registration number); the app does not invent them.")}</p>
-      <div className="money-grid">
+      <div className="form-grid">
         <label className="field">
           <span className="small">{t("Legal name")}</span>
           <input value={b.legalName} onChange={(e) => set({ legalName: e.target.value })} />
@@ -416,7 +424,7 @@ function BillingForm({ billing, onSaved }: { billing: Billing | null; onSaved():
           <textarea rows={2} value={b.footer} onChange={(e) => set({ footer: e.target.value })} />
         </label>
       </div>
-      <div className="update-actions">
+      <div className="form-actions">
         <button className="btn btn-primary" disabled={!b.legalName.trim()} onClick={async () => (await apply(() => backend.billingSave(b))) && onSaved()}>
           {t("Save")}
         </button>

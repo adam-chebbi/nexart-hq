@@ -1,19 +1,16 @@
 .skills-grid {
   list-style: none;
-  margin: 16px 0;
+  margin: var(--space-4) 0;
   padding: 0;
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
-  gap: 12px;
+  gap: var(--space-3);
 }
 .skill {
-  padding: 14px 16px;
+  padding: var(--space-4) var(--space-4);
   display: flex;
   flex-direction: column;
-  gap: 6px;
-}
-.skill.on {
-  border-color: color-mix(in srgb, var(--done) 45%, var(--line));
+  gap: var(--space-1-5);
 }
 .skill p {
   margin: 0;
@@ -22,83 +19,61 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: var(--space-2);
 }
 .skill-title {
   margin: 0;
-  font-size: 15px;
-  font-weight: 600;
+  font-size: var(--text-lg);
+  font-weight: var(--weight-semibold);
 }
 .skill-actions {
   display: flex;
   align-items: center;
-  gap: 8px;
-  margin-top: 4px;
+  gap: var(--space-2);
+  margin-top: var(--space-1);
 }
 .skill-preview {
-  margin-top: 8px;
-  padding: 12px;
-  border-top: 1px solid var(--line);
+  margin-top: var(--space-2);
+  padding: var(--space-3);
+  border-block-start: var(--border-width) solid var(--color-border);
   max-height: 320px;
   overflow: auto;
-  font-size: 13px;
+  font-size: var(--text-sm);
 }
-.pill {
-  font-size: 11px;
-  padding: 2px 8px;
-  border-radius: 10px;
-  border: 1px solid var(--line);
-  color: var(--muted);
-  white-space: nowrap;
-}
-.ok-pill {
-  border-color: var(--done);
-  color: var(--done);
-}
+
 .usage-tiles {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-  gap: 12px;
-  margin: 16px 0;
+  gap: var(--space-3);
+  margin: var(--space-4) 0;
 }
 .tile {
-  padding: 14px 16px;
+  padding: var(--space-4) var(--space-4);
 }
 .tile .num {
-  font-size: 26px;
-  font-weight: 600;
+  font-size: var(--text-3xl);
+  font-weight: var(--weight-semibold);
   font-variant-numeric: tabular-nums;
 }
 .tile p {
-  margin: 4px 0 0;
+  margin: var(--space-1) 0 0;
 }
 .meter {
   height: 8px;
-  border-radius: 4px;
-  background: var(--raised);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-raised);
   overflow: hidden;
-  margin-top: 8px;
+  margin-top: var(--space-2);
 }
 .meter > span {
   display: block;
   height: 100%;
-  background: var(--sunrise);
+  background: var(--color-accent);
 }
-.usage-table {
-  width: 100%;
-  border-collapse: collapse;
-  margin-bottom: 16px;
-}
-.usage-table th,
-.usage-table td {
-  text-align: left;
-  padding: 8px 12px;
-  border-bottom: 1px solid var(--line);
-  font-variant-numeric: tabular-nums;
-}
+
 .usage-table td.n,
 .usage-table th.n {
-  text-align: right;
+  text-align: end;
 }
 .usage-how {
   max-width: 720px;
@@ -106,28 +81,28 @@
 .saver-levels {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-  gap: 8px;
-  margin: 12px 0;
+  gap: var(--space-2);
+  margin: var(--space-3) 0;
 }
 .saver-level {
   display: flex;
-  gap: 10px;
+  gap: var(--space-3);
   align-items: flex-start;
-  padding: 10px 12px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
+  padding: var(--space-3) var(--space-3);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-md);
   cursor: pointer;
 }
 .saver-level.on {
-  border-color: var(--sunrise);
-  background: var(--sunrise-soft);
+  border-color: var(--color-accent);
+  background: var(--color-accent-soft);
 }
 .budget-row {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 12px;
-  margin-top: 10px;
+  gap: var(--space-3);
+  margin-top: var(--space-3);
 }
 .budget-row input {
   width: 140px;
@@ -138,28 +113,25 @@
 .skill-source {
   max-height: 360px;
   overflow: auto;
-  padding: 12px;
-  background: var(--bg);
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  font-size: 12px;
+  padding: var(--space-3);
+  background: var(--color-bg);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-md);
+  font-size: var(--text-xs);
   white-space: pre-wrap;
 }
 .link-install {
   max-width: 860px;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: var(--space-3);
 }
 .rule-box {
-  border-left: 3px solid var(--sunrise);
-  padding: 8px 12px;
-  background: var(--sunrise-soft);
-  border-radius: var(--radius);
-}
-.ok-text {
-  color: var(--done);
+  border-inline-start: 3px solid var(--color-accent);
+  padding: var(--space-2) var(--space-3);
+  background: var(--color-accent-soft);
+  border-radius: var(--radius-md);
 }
 .over {
-  color: var(--blocked);
+  color: var(--color-error);
 }

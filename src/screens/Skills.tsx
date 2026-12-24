@@ -5,7 +5,7 @@ import type { CatalogSkill, DepartmentId, InstalledSkill, LinkPreview, StoreCata
 import { t } from "../i18n";
 import { floors, skillsFor, useStore } from "../store";
 import { Markdown } from "../ui/Markdown";
-import "./skills.css";
+import { Alert, Pill, Tabs } from "../design/kit";
 
 // Known messages are translated; others (from providers or the system) are shown as they come.
 const message = (e: unknown) => t(e instanceof Error ? e.message : String(e));
@@ -28,19 +28,16 @@ export function SkillsScreen() {
           <h1 className="title page-title">{t("Skills")}</h1>
           <p className="muted">{t("Each skill teaches one floor one job. Agents see one line per skill and read the full text of only the one a request needs.")}</p>
         </div>
-        <div className="tabs" role="tablist">
-          {(
-            [
-              ["installed", t("Installed ({n})", { n })],
-              ["store", t("Skill Store")],
-              ["link", t("From a link")],
-            ] as [Tab, string][]
-          ).map(([id, label]) => (
-            <button key={id} role="tab" aria-selected={tab === id} className={`btn btn-small ${tab === id ? "on" : "btn-ghost"}`} onClick={() => setTab(id)}>
-              {label}
-            </button>
-          ))}
-        </div>
+        <Tabs<Tab>
+          label={t("Skills")}
+          value={tab}
+          onChange={setTab}
+          items={[
+            { id: "installed", label: t("Installed"), count: n, tone: "quiet" },
+            { id: "store", label: t("Skill Store") },
+            { id: "link", label: t("From a link") },
+          ]}
+        />
       </header>
       {tab === "installed" && <Installed />}
       {tab === "store" && <Store />}
@@ -87,16 +84,10 @@ function SkillCard(props: {
   const { apply } = useStore();
   const update = installed && installed.sha256 !== c.sha256;
   return (
-    <li className={`card skill ${installed ? "on" : ""}`}>
+    <li className="card skill">
       <div className="skill-head">
         <h2 className="skill-title">{c.title}</h2>
-        {update ? (
-          <span className="pill">{t("Update: {version}", { version: c.version })}</span>
-        ) : installed ? (
-          <span className="pill ok-pill">{t("Installed")}</span>
-        ) : (
-          <span className="pill">{t("Available")}</span>
-        )}
+        {update ? <Pill tone="accent">{t("Update: {version}", { version: c.version })}</Pill> : installed ? <Pill>{t("Installed")}</Pill> : null}
       </div>
       <p className="small">{c.description}</p>
       <p className="muted small">
@@ -249,9 +240,7 @@ function Store() {
         </p>
       )}
       {error && (
-        <p className="panel-warn small" role="alert">
-          {error}
-        </p>
+        <Alert tone="error">{error}</Alert>
       )}
 
       <ul className="skills-grid">
@@ -280,7 +269,7 @@ function Store() {
         <summary>{t("Store address")}</summary>
         <p className="small muted">{t("The official store is built into the app. You can add one more address (https). A store not signed with our key is marked unverified.")}</p>
         <div className="budget-row">
-          <input value={address} onChange={(e) => setAddress(e.target.value)} placeholder="https://…" style={{ width: 380 }} />
+          <input value={address} onChange={(e) => setAddress(e.target.value)} placeholder="https://…" className="input-wide" />
           <button className="btn btn-small" onClick={() => void saveAi({ storeUrl: address.trim() || null }).then(load)}>
             {t("Save")}
           </button>
@@ -312,12 +301,12 @@ function FromLink() {
           backend.linkPreview(url).then(setP, (err: unknown) => setError(message(err)));
         }}
       >
-        <input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://…/SKILL.md" style={{ flex: 1 }} aria-label={t("Link to a SKILL.md file")} />
+        <input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://…/SKILL.md" className="grow" aria-label={t("Link to a SKILL.md file")} />
         <button className="btn btn-small" disabled={!url.startsWith("https://")}>
           {t("Read it first")}
         </button>
       </form>
-      {error && <p className="panel-warn small">{error}</p>}
+      {error && <Alert tone="error">{error}</Alert>}
       {p && (
         <>
           <h3 className="section-h">
@@ -325,9 +314,9 @@ function FromLink() {
           </h3>
           <p className="small">{p.description}</p>
           {p.risks.length ? (
-            <p className="panel-warn small">{t("Blocked: this skill {why}.", { why: p.risks.join(", ") })}</p>
+            <Alert tone="error" title={t("Blocked")}>{t("Blocked: this skill {why}.", { why: p.risks.join(", ") })}</Alert>
           ) : (
-            <p className="small ok-text">✓ {t("The scan found no hidden instructions, requests for secrets or network commands.")}</p>
+            <Alert tone="success">{t("The scan found no hidden instructions, requests for secrets or network commands.")}</Alert>
           )}
           <pre className="skill-source">{p.text}</pre>
           {!p.risks.length && !done && (
@@ -347,7 +336,7 @@ function FromLink() {
               </button>
             </div>
           )}
-          {done && <p className="small ok-text">✓ {t("Installed. It is marked “from a link, unverified”.")}</p>}
+          {done && <p className="small ok">✓ {t("Installed. It is marked “from a link, unverified”.")}</p>}
         </>
       )}
     </section>

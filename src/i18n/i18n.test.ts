@@ -10,6 +10,7 @@ import { ADAPTIVE, PACKS, STAGES, TEAMS, TIME_EATERS, adaptiveQuestions, emptyPr
 import { LEVELS } from "../screens/Usage";
 import { NAV, PLACES } from "../screens/nav";
 import { DO_TEXTS } from "../domain/doNow";
+import { SHORTCUTS } from "../screens/shortcuts";
 import { CHOICES } from "../screens/QuickAiSetup";
 import { ACTION_LABEL, STATUS_LABEL } from "../screens/Money";
 import { WARNING_TEXTS } from "../domain/finance";
@@ -51,6 +52,10 @@ export function keys(): string[] {
   for (const l of LEVELS) [l.name, l.text].forEach((x) => found.add(x));
   for (const n of [...NAV, ...PLACES]) found.add(n.label);
   for (const x of DO_TEXTS) found.add(x);
+  for (const g of SHORTCUTS) {
+    found.add(g.group);
+    for (const [, what] of g.keys) found.add(what);
+  }
   for (const c of Object.values(COST_LABEL)) found.add(c);
   for (const p of PROVIDERS) [p.name, p.blurb, p.keyHint, p.note].forEach((x) => x && found.add(x));
   found.add("This works in the desktop app.");

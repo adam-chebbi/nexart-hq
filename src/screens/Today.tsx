@@ -3,7 +3,7 @@ import { DEPARTMENTS } from "../domain/departments";
 import { useStore } from "../store";
 import { doNow, type DoItem } from "../domain/doNow";
 import { t, tn, locale } from "../i18n";
-import { Count, EmptyState, Icon } from "../ui/kit";
+import { Count, EmptyState, Icon, Progress } from "../design/kit";
 
 function greeting(h: number) {
   if (h < 5) return t("Working late");
@@ -146,9 +146,7 @@ function FirstSteps() {
           {t("Hide")}
         </button>
       </header>
-      <div className="first-steps-bar" aria-hidden>
-        <span style={{ width: `${((steps.length - left) / steps.length) * 100}%` }} />
-      </div>
+      <Progress value={steps.length - left} max={steps.length} label={t("First steps")} />
       <ul className="plain first-steps-list">
         {steps.map((s) => (
           <li key={s.label} className={s.done ? "done" : ""}>

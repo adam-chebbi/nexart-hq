@@ -3,7 +3,6 @@ import { backend, type SaverLevel } from "../backend";
 import { DEPARTMENTS } from "../domain/departments";
 import type { DepartmentId, UsageSummary } from "../domain/types";
 import { useStore } from "../store";
-import "./skills.css";
 import { t, locale } from "../i18n";
 
 export const LEVELS: { id: SaverLevel; name: string; text: string }[] = [

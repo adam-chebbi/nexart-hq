@@ -1,0 +1,206 @@
+/* Tower: the 3D building, the floor rail, the simple list and the office drawer. */
+.tower {
+  height: 100%;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--rail-w);
+}
+.tower-stage {
+  position: relative;
+  min-height: 0;
+  overflow: hidden;
+}
+.tower-stage canvas {
+  touch-action: none;
+}
+.tower-loading {
+  height: 100%;
+  display: grid;
+  place-items: center;
+}
+.tower-hint {
+  position: absolute;
+  inset-inline-start: var(--space-4);
+  bottom: var(--space-2);
+  margin: 0;
+  pointer-events: none;
+}
+.moving-in {
+  position: absolute;
+  top: var(--space-5);
+  inset-inline-start: 50%;
+  transform: translateX(-50%);
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--radius-full);
+  background: var(--color-surface);
+  border: var(--border-width) solid var(--color-border);
+  font-size: var(--text-lg);
+  box-shadow: var(--shadow-md);
+  pointer-events: none;
+}
+
+/* Floor rail */
+.rail {
+  border-inline-start: var(--border-width) solid var(--color-border);
+  padding: var(--space-3) var(--space-2);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  overflow: auto;
+}
+.rail ol,
+.rail-menu {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-0-5);
+}
+.rail-item {
+  position: relative;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: 34px;
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: none;
+  color: var(--color-text-muted);
+  text-align: start;
+}
+.rail-item:hover,
+.rail-menu button:hover,
+.rail-menu button:focus-visible {
+  background: var(--color-hover);
+  color: var(--color-text);
+}
+.rail-item.on {
+  background: var(--color-surface-raised);
+  color: var(--color-text);
+  font-weight: var(--weight-semibold);
+}
+.rail-item.on::before {
+  content: "";
+  position: absolute;
+  inset-inline-start: 0;
+  width: var(--border-width-accent);
+  height: 18px;
+  border-radius: var(--radius-xs);
+  background: var(--color-text);
+}
+.rail-n {
+  width: 16px;
+  font-variant-numeric: tabular-nums;
+  font-size: var(--text-xs);
+}
+.rail-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rail-add {
+  height: var(--control-sm);
+  border: var(--border-width) dashed var(--color-border);
+  border-radius: var(--radius-md);
+  background: none;
+  color: var(--color-text-muted);
+}
+.rail-add:hover {
+  border-color: var(--color-text-muted);
+  color: var(--color-text);
+}
+.rail-add-wrap {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+}
+.rail-menu {
+  margin-top: var(--space-1-5);
+}
+.rail-menu button {
+  width: 100%;
+  text-align: start;
+  padding: var(--space-1-5) var(--space-3);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: none;
+  color: var(--color-text-muted);
+}
+
+/* Simple view: the same floors as a list (no 3D). */
+.simple {
+  height: 100%;
+  overflow: auto;
+  padding: var(--page-pad-y) var(--page-pad-x);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+  max-width: 640px;
+}
+.simple-floor {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  border: var(--border-width) solid var(--color-border);
+  border-inline-start: 4px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  text-align: start;
+}
+.simple-floor:hover {
+  background: var(--color-surface-raised);
+}
+.simple-floor.waiting {
+  border-inline-start-color: var(--color-accent);
+}
+.simple-floor.working {
+  border-inline-start-color: var(--color-info);
+}
+.simple-floor.done {
+  border-inline-start-color: var(--color-success);
+}
+.simple-floor.on {
+  border-color: var(--color-text);
+}
+.simple-n {
+  width: 20px;
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.simple-main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Office: a floor's details, shown in the drawer. */
+.office-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding: var(--space-4) var(--space-4) var(--space-3);
+  border-block-end: var(--border-width) solid var(--color-border);
+}
+.office-head h2 {
+  font-size: var(--text-2xl);
+}
+.office-head p {
+  margin: var(--space-1) 0 0;
+}
+.office-body {
+  flex: 1;
+  overflow: auto;
+  padding: var(--space-4);
+}
+.office-job {
+  margin: var(--space-1) 0 var(--space-2);
+}
+.keys {
+  margin: 0;
+}

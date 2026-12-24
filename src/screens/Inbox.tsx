@@ -7,11 +7,8 @@ import { providerInfo } from "../domain/providers";
 import { fmtDate, t } from "../i18n";
 import { floors, useStore } from "../store";
 import { openLink } from "../ui/links";
-import { Live, Skeleton } from "../ui/kit";
-import "./social.css";
-import "./money.css";
-import { confirmAction } from "../ui/kit";
-import "./inbox.css";
+import { Alert, Live, Pill, Skeleton } from "../design/kit";
+import { confirmAction } from "../design/kit";
 
 // The Inbox floor (STRATEGY §4.1). Mail is read from the owner's own provider,
 // kept in memory only, and a reply leaves only when the owner presses Send.
@@ -25,7 +22,7 @@ export function InboxScreen() {
   }, []);
 
   return (
-    <div className="page inbox">
+    <div className="page page-wide inbox">
       <header className="page-head">
         <div>
           <h1 className="title page-title">{t("Inbox")}</h1>
@@ -82,8 +79,8 @@ function Connect({ onDone }: { onDone(a: MailAccount): void }) {
     <section className="card inbox-connect">
       <h2 className="title">{t("Connect your inbox")}</h2>
       <p className="muted small">{t("Free and private: the app talks to your mail provider directly, with an app password kept in the system vault. No server of ours sees your mail.")}</p>
-      {!desktop && <p className="card panel-warn money-note">{t("This works in the desktop app.")}</p>}
-      <div className="money-grid">
+      {!desktop && <Alert tone="info">{t("This works in the desktop app.")}</Alert>}
+      <div className="form-grid">
         <label className="field">
           <span className="small">{t("Email address")}</span>
           <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" autoComplete="email" />
@@ -132,7 +129,7 @@ function Connect({ onDone }: { onDone(a: MailAccount): void }) {
         )}
       </div>
       {blocked ? (
-        <p className="card panel-warn money-note">{t("Outlook and Hotmail no longer allow app passwords for personal accounts, so they cannot connect yet. Forward your mail to a Gmail or Zoho address, or use a work mailbox from your host.")}</p>
+        <Alert tone="warning">{t("Outlook and Hotmail no longer allow app passwords for personal accounts, so they cannot connect yet. Forward your mail to a Gmail or Zoho address, or use a work mailbox from your host.")}</Alert>
       ) : (
         <ol className="small inbox-steps">
           {preset.steps.map((s) => (
@@ -203,14 +200,14 @@ function Mailbox({ account }: { account: MailAccount }) {
       {error && <p className="error">{error}</p>}
       {!list && busy && <Skeleton rows={6} />}
       {list && !shown.length && <p className="muted">{t("Nothing from people in the last 30 messages.")}</p>}
-      <div className="inbox-split">
+      <div className="split">
         <ul className="inbox-list" aria-label={t("Messages")}>
           {shown.map((m) => (
             <li key={m.uid}>
               <button className={`inbox-item ${open === m.uid ? "on" : ""} ${m.seen ? "" : "unread"}`} onClick={() => setOpen(m.uid)}>
                 <span className="inbox-from">
                   {m.fromName || m.fromEmail}
-                  {sent.has(m.uid) && <span className="badge">{t("Replied")}</span>}
+                  {sent.has(m.uid) && <Pill tone="success">{t("Replied")}</Pill>}
                 </span>
                 <span className="inbox-subject">{m.subject || t("(no subject)")}</span>
                 <span className="small muted inbox-preview">{m.preview}</span>

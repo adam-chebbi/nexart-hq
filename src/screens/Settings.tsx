@@ -5,13 +5,14 @@ import { useStore } from "../store";
 import type { LockStatus, UpdateInfo } from "../domain/types";
 import { Markdown } from "../ui/Markdown";
 import { openLink } from "../ui/links";
-import "./settings.css";
-import "./money.css";
 import { report } from "../ui/report";
 import { getPrefs, notify, setPrefs, type CompanionPrefs } from "../ui/companion";
 import { getAutoUpdate, setAutoUpdate } from "../ui/UpdatePopup";
 import { t, locale, fmtDate } from "../i18n";
-import { Field, Tabs, confirmAction } from "../ui/kit";
+import { Alert, confirmAction, Field, Pill, Tabs } from "../design/kit";
+
+/** Anything you can use without paying shows in the success tone; paid stays neutral. */
+const costTone = (c: string) => (c === "paid" ? "neutral" : "success");
 
 type SettingsTab = "ai" | "plan" | "general" | "security" | "about";
 
@@ -85,7 +86,7 @@ export function SettingsScreen() {
           <button key={p.id} className={`provider card ${open === p.id ? "on" : ""}`} aria-expanded={open === p.id} onClick={() => setOpen(open === p.id ? null : p.id)}>
             <span className="provider-top">
               <strong>{t(p.name)}</strong>
-              <span className={`cost cost-${p.cost}`}>{t(COST_LABEL[p.cost])}</span>
+              <Pill tone={costTone(p.cost)}>{t(COST_LABEL[p.cost])}</Pill>
             </span>
             <span className="muted small">{t(p.blurb)}</span>
             <span className="provider-state small">
@@ -179,7 +180,7 @@ function About() {
       <p className="small">
         {t("Version {v}. Your company lives in plain files on this computer. Keys stay in the system vault. Nothing is sent anywhere except the AI requests you make, to the provider you chose.", { v: __APP_VERSION__ })}
       </p>
-      <div className="update-actions" style={{ justifyContent: "flex-start" }}>
+      <div className="form-actions">
         <button className="btn btn-small" onClick={() => setShow((s) => !s)}>
           {show ? t("Hide open-source parts") : t("Show open-source parts")}
         </button>
@@ -222,9 +223,9 @@ function About() {
 function CostBadge({ provider, model }: { provider: ProviderId; model: string }) {
   const cost = providerInfo(provider).cost;
   if (cost === "free-models") {
-    return allowedUnderFreeOnly(provider, { id: model, name: model, free: model.endsWith(":free"), contextLength: null }) ? <span className="free-badge">{t("Free")}</span> : <span className="cost cost-paid">{t("Paid")}</span>;
+    return allowedUnderFreeOnly(provider, { id: model, name: model, free: model.endsWith(":free"), contextLength: null }) ? <Pill tone="success">{t("Free")}</Pill> : <Pill>{t("Paid")}</Pill>;
   }
-  return <span className={`cost cost-${cost}`}>{t(COST_LABEL[cost])}</span>;
+  return <Pill tone={costTone(cost)}>{t(COST_LABEL[cost])}</Pill>;
 }
 
 function ProviderPanel({ info }: { info: ProviderInfo }) {
@@ -301,14 +302,12 @@ function ProviderPanel({ info }: { info: ProviderInfo }) {
           <h2 className="title">{t(info.name)}</h2>
           <p className="muted">{t(info.blurb)}</p>
         </div>
-        <span className={`cost cost-${info.cost}`}>{t(COST_LABEL[info.cost])}</span>
+        <Pill tone={costTone(info.cost)}>{t(COST_LABEL[info.cost])}</Pill>
       </header>
 
-      {info.note && <p className="small panel-note">{t(info.note)}</p>}
+      {info.note && <p className="small note">{t(info.note)}</p>}
       {!providerAllowed && (
-        <p className="small panel-warn">
-          {t("This provider is paid. \"Free only\" is on, so it cannot be used until you turn that off. You can still save a key.")}
-        </p>
+        <Alert tone="warning">{t("This provider is paid. \"Free only\" is on, so it cannot be used until you turn that off. You can still save a key.")}</Alert>
       )}
 
       {info.editableUrl && (
@@ -384,7 +383,7 @@ function ProviderPanel({ info }: { info: ProviderInfo }) {
                         <strong>{m.name}</strong>
                         <code className="muted small">{m.id}</code>
                       </span>
-                      {m.free && <span className="free-badge">{t("Free")}</span>}
+                      {m.free && <Pill tone="success">{t("Free")}</Pill>}
                       {m.contextLength && <span className="muted small">{Math.round(m.contextLength / 1000)}K</span>}
                       {allowed ? (
                         <span className="model-actions">
@@ -422,7 +421,7 @@ function ProviderPanel({ info }: { info: ProviderInfo }) {
 
       {busy && busy !== "models" && <p className="muted small">{t("Working…")}</p>}
       {note && (
-        <p className={`small ${note.ok ? "ok" : "panel-warn"}`} role="status">
+        <p className={`small ${note.ok ? "ok" : "error"}`} role="status">
           {note.text}
         </p>
       )}
@@ -667,7 +666,7 @@ function Plan() {
         </>
       ) : (
         <>
-          {st.expired && lic && <p className="panel-warn small money-note">{t("Your Pro year ended on {date}. Everything you made stays; the free limits apply again.", { date: fmtDate(Date.parse(lic.until!)) })}</p>}
+          {st.expired && lic && <Alert tone="warning">{t("Your Pro year ended on {date}. Everything you made stays; the free limits apply again.", { date: fmtDate(Date.parse(lic.until!)) })}</Alert>}
           <ul className="plan-compare">
             <li>
               <strong>{t("Free")}</strong>

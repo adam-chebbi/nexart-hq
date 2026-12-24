@@ -17,7 +17,6 @@ import { companyName, planCompany } from "../domain/starter";
 import type { DepartmentId, Profile } from "../domain/types";
 import { useStore } from "../store";
 import { Mark, PRODUCT_NAME, Wordmark } from "../ui/brand";
-import "./onboarding.css";
 import { t } from "../i18n";
 
 const DRAFT_KEY = "nexart-hq:onboarding-draft";

@@ -7,7 +7,7 @@ import { allowedUnderFreeOnly, providerInfo } from "../domain/providers";
 import type { CatalogSkill, DepartmentId } from "../domain/types";
 import { floors, skillsFor, useStore } from "../store";
 import { Markdown } from "../ui/Markdown";
-import { useFocusTrap } from "../ui/kit";
+import { Alert, Pill, useFocusTrap } from "../design/kit";
 import { t, locale } from "../i18n";
 
 // Known messages are translated; others (from providers or the system) are shown as they come.
@@ -164,8 +164,8 @@ export function AskPanel() {
     r.cached ? t("saved copy, 0 tokens") : r.inputTokens != null && r.outputTokens != null ? t("{n} tokens", { n: (r.inputTokens + r.outputTokens).toLocaleString(locale()) }) : t("tokens not reported");
 
   return (
-    <div className="palette-backdrop" onMouseDown={close}>
-      <div ref={box} className="ask-panel card" role="dialog" aria-modal="true" aria-label={t("Ask your company")} onMouseDown={(e) => e.stopPropagation()}>
+    <div className="overlay overlay-top" onMouseDown={close}>
+      <div ref={box} className="ask-panel modal" role="dialog" aria-modal="true" aria-label={t("Ask your company")} onMouseDown={(e) => e.stopPropagation()}>
         <header className="ask-head">
           <h2 className="title">{t("Ask your company")}</h2>
           <button className="btn btn-ghost btn-small" onClick={close}>
@@ -199,7 +199,7 @@ export function AskPanel() {
           </label>
           {ready ? (
             <span className="small muted">
-              {t("Uses {name}", { name: provider!.name })} · <code>{ai!.model}</code> {isFree && <span className="free-badge">{t("Free")}</span>}
+              {t("Uses {name}", { name: provider!.name })} · <code>{ai!.model}</code> {isFree && <Pill tone="success">{t("Free")}</Pill>}
             </span>
           ) : ai?.stopped ? (
             <span className="small">{t("AI work is stopped. Resume it from the top bar.")}</span>
@@ -249,9 +249,7 @@ export function AskPanel() {
         )}
 
         {error && (
-          <p className="panel-warn small" role="alert">
-            {error}
-          </p>
+          <Alert tone="error">{error}</Alert>
         )}
 
         {steps.map((s) => (

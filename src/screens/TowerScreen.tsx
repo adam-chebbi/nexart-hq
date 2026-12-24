@@ -5,7 +5,7 @@ import type { Department, DepartmentId } from "../domain/types";
 import { agentState, approvalsFor, floors as floorsOf, skillsFor, useStore, waiting, type AgentState } from "../store";
 import { useTheme } from "../ui/brand";
 import { ApprovalCard } from "./Approvals";
-import { confirmAction } from "../ui/kit";
+import { Pill, confirmAction, type Tone } from "../design/kit";
 import { t, tn, locale } from "../i18n";
 
 // The 3D scene is the heaviest part of the app; load it only when shown (PRD 17.1).
@@ -17,6 +17,9 @@ const STATE_LABEL: Record<AgentState, string> = {
   done: "Done",
   resting: "Resting",
 };
+
+/** Sunrise only for "needs you" (PRD 9.4). */
+const STATE_TONE: Record<AgentState, Tone> = { working: "info", waiting: "accent", done: "success", resting: "neutral" };
 
 function useReducedMotion() {
   const [reduced, setReduced] = useState(() => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false);
@@ -219,12 +222,12 @@ function Office({ dept, state, onClose }: { dept: Department; state: AgentState;
   const log = (snapshot?.events ?? []).filter((e) => e.departmentId === dept.id).slice(-5).reverse();
 
   return (
-    <aside className="office card" aria-label={t("{floor} office", { floor: t(dept.name) })}>
+    <aside className="drawer office" aria-label={t("{floor} office", { floor: t(dept.name) })}>
       <header className="office-head">
         <div>
           <h2 className="title">{t(dept.name)}</h2>
           <p className="muted">
-            {t(dept.lead)} · <span className={`state-pill ${state}`}>{t(STATE_LABEL[state])}</span>
+            {t(dept.lead)} · <Pill tone={STATE_TONE[state]}>{t(STATE_LABEL[state])}</Pill>
           </p>
         </div>
         <button className="btn btn-ghost btn-small" onClick={onClose}>

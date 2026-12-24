@@ -2,6 +2,7 @@ import { useState } from "react";
 import { t } from "../i18n";
 import { useStore } from "../store";
 import { Mark } from "../ui/brand";
+import { Alert } from "../design/kit";
 
 /** PRD X9: an encrypted company opens only with its password. */
 export function Unlock({ name }: { name: string }) {
@@ -39,9 +40,7 @@ export function Unlock({ name }: { name: string }) {
           {t("Remember on this computer (the key is kept in the system vault)")}
         </label>
         {error && (
-          <p className="panel-warn small" role="alert">
-            {error}
-          </p>
+          <Alert tone="error">{error}</Alert>
         )}
         <button className="btn btn-primary" disabled={busy || !password}>
           {busy ? t("Opening…") : t("Open")}

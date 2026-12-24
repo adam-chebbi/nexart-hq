@@ -6,8 +6,7 @@ import type { NetworkId, Post, PostInput } from "../domain/types";
 import { fmtDate, t, tn, locale } from "../i18n";
 import { skillsFor, useStore } from "../store";
 import { openLink } from "../ui/links";
-import { confirmAction } from "../ui/kit";
-import "./social.css";
+import { Alert, confirmAction, Pill, Tabs } from "../design/kit";
 
 // Known messages are translated; others (from providers or the system) are shown as they come.
 const message = (e: unknown) => t(e instanceof Error ? e.message : String(e));
@@ -40,20 +39,21 @@ export function SocialScreen() {
   };
 
   return (
-    <div className="page social">
+    <div className="page page-wide social">
       <header className="page-head">
         <div>
           <h1 className="title page-title">{t("Social Desk")}</h1>
           <p className="muted">{t("Write once, adapt for each network, approve once. Nothing is published without your approval.")}</p>
         </div>
-        <div className="tabs" role="tablist">
-          <button role="tab" aria-selected={tab === "calendar"} className={`btn btn-small ${tab === "calendar" ? "on" : "btn-ghost"}`} onClick={() => setTab("calendar")}>
-            {t("Calendar")}
-          </button>
-          <button role="tab" aria-selected={tab === "accounts"} className={`btn btn-small ${tab === "accounts" ? "on" : "btn-ghost"}`} onClick={() => setTab("accounts")}>
-            {t("Accounts")}
-          </button>
-        </div>
+        <Tabs<"calendar" | "accounts">
+          label={t("Social Desk")}
+          value={tab}
+          onChange={setTab}
+          items={[
+            { id: "calendar", label: t("Calendar") },
+            { id: "accounts", label: t("Accounts") },
+          ]}
+        />
       </header>
 
       {tab === "accounts" ? (
@@ -217,7 +217,7 @@ function Editor({ initial, saved, accounts, onClose }: { initial: PostInput; sav
     <section className="card editor" aria-label={t("Post")}>
       <header className="editor-head">
         <h2 className="title">{post.id ? t("Post") : t("New post")}</h2>
-        <span className={`pill ${approved ? "ok-pill" : ""}`}>{approved ? t("Approved") : t("Draft")}</span>
+        <Pill tone={approved ? "success" : "neutral"}>{approved ? t("Approved") : t("Draft")}</Pill>
         <span className="spacer" />
         <button className="btn btn-ghost btn-small" onClick={onClose}>
           {t("Close")}
@@ -244,7 +244,7 @@ function Editor({ initial, saved, accounts, onClose }: { initial: PostInput; sav
         {NETWORKS.map((n) => (
           <label key={n.id} className="check small" title={n.mode === "assisted" ? t(n.why) : t("The app publishes it for you after approval.")}>
             <input type="checkbox" checked={post.networks.includes(n.id)} onChange={() => toggle(n.id)} />
-            {n.name} <span className={`pill ${n.mode === "direct" ? "ok-pill" : ""}`}>{n.mode === "direct" ? t("Direct") : t("Assisted")}</span>
+            {n.name} <Pill tone={n.mode === "direct" ? "success" : "neutral"}>{n.mode === "direct" ? t("Direct") : t("Assisted")}</Pill>
           </label>
         ))}
       </fieldset>
@@ -274,7 +274,7 @@ function Editor({ initial, saved, accounts, onClose }: { initial: PostInput; sav
               </div>
               <textarea rows={3} value={text} placeholder={t("Same as the post")} onChange={(e) => set({ variants: { ...post.variants, [id]: e.target.value } })} />
               {pub ? (
-                <p className="small ok-text">
+                <p className="small ok">
                   ✓ {t("Published")} {fmtDate(pub.at, { dateStyle: "short", timeStyle: "short" })} ({pub.how === "direct" ? t("direct") : t("assisted")})
                   {pub.url && (
                     <>
@@ -311,9 +311,7 @@ function Editor({ initial, saved, accounts, onClose }: { initial: PostInput; sav
       </div>
 
       {error && (
-        <p className="panel-warn small" role="alert">
-          {error}
-        </p>
+        <Alert tone="error">{error}</Alert>
       )}
       <div className="approval-actions">
         <button className="btn btn-primary" disabled={!post.text.trim() || !post.networks.length || (!dirty && !!post.id)} onClick={() => void save()}>
@@ -387,7 +385,7 @@ function AccountForm(props: { id: NetworkId; connected?: string; whoLabel: strin
   return (
     <section className="card settings-block">
       <h2 className="section-h">
-        {info.name} <span className="pill ok-pill">{t("Direct")}</span>
+        {info.name} <Pill tone="success">{t("Direct")}</Pill>
       </h2>
       {props.connected ? (
         <p className="small">
@@ -432,7 +430,7 @@ function AccountForm(props: { id: NetworkId; connected?: string; whoLabel: strin
           </button>
         )}
       </p>
-      {error && <p className="panel-warn small">{error}</p>}
+      {error && <Alert tone="error">{error}</Alert>}
     </section>
   );
 }

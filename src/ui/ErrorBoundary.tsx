@@ -26,21 +26,23 @@ export class ErrorBoundary extends Component<Props, { error: Error | null; stack
     if (!this.state.error) return this.props.children;
     return (
       <div className="page">
-        <div className="card panel-warn" role="alert" style={{ padding: 20, maxWidth: 560 }}>
-          <h2 className="title">{t("This screen ran into a problem")}</h2>
-          <p>{t("Your company files are safe: every change is saved before it is shown. Try the screen again, or switch to another one.")}</p>
-          <p className="muted small">
-            <code>{this.state.error.message}</code>
-          </p>
-          <div className="update-actions" style={{ justifyContent: "flex-start" }}>
-            <button className="btn btn-primary" onClick={() => this.setState({ error: null, stack: "" })}>
-              {t("Try again")}
-            </button>
-            <button className="btn" onClick={() => report("bug", `Screen error: ${this.state.error?.message ?? ""}`, this.state.stack)}>
-              {t("Report this problem")}
-            </button>
+        <div className="alert alert-error error-boundary" role="alert">
+          <div className="alert-body">
+            <h2 className="title">{t("This screen ran into a problem")}</h2>
+            <p>{t("Your company files are safe: every change is saved before it is shown. Try the screen again, or switch to another one.")}</p>
+            <p className="caption">
+              <code>{this.state.error.message}</code>
+            </p>
+            <div className="alert-actions">
+              <button className="btn btn-primary" onClick={() => this.setState({ error: null, stack: "" })}>
+                {t("Try again")}
+              </button>
+              <button className="btn" onClick={() => report("bug", `Screen error: ${this.state.error?.message ?? ""}`, this.state.stack)}>
+                {t("Report this problem")}
+              </button>
+            </div>
+            <p className="caption">{t("Opens a ready-made report on GitHub. Names, emails, keys and folder names are removed; you read it before sending.")}</p>
           </div>
-          <p className="muted small">{t("Opens a ready-made report on GitHub. Names, emails, keys and folder names are removed; you read it before sending.")}</p>
         </div>
       </div>
     );

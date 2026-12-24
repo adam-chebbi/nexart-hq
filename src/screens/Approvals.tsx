@@ -1,11 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { DEPARTMENTS } from "../domain/departments";
 import type { Approval, DepartmentId } from "../domain/types";
-import { EmptyState, Icon, Tabs } from "../ui/kit";
+import { copyText, EmptyState, Icon, Progress, Tabs, useContextMenu } from "../design/kit";
 import { useStore, waiting } from "../store";
 import { Markdown } from "../ui/Markdown";
 import { t, locale } from "../i18n";
-import "./connections.css";
 
 export function ApprovalsScreen() {
   const { snapshot, decide, go } = useStore();
@@ -50,9 +49,7 @@ export function ApprovalsScreen() {
           <button className="btn btn-ghost btn-small" onClick={() => setReview(false)}>
             {t("Leave review")} <kbd>Esc</kbd>
           </button>
-          <div className="review-progress" role="progressbar" aria-valuemin={1} aria-valuemax={list.length} aria-valuenow={position} aria-label={t("{i} of {n}", { i: position, n: list.length })}>
-            <span style={{ width: `${(position / list.length) * 100}%` }} />
-          </div>
+          <Progress value={position} max={list.length} label={t("{i} of {n}", { i: position, n: list.length })} />
           <span className="small muted">{t("{i} of {n}", { i: position, n: list.length })}</span>
         </header>
         <p className="muted small keys">
@@ -157,9 +154,19 @@ export function ApprovalCard({ approval: a, compact, active, editing: editingPro
   }, [active, scroll]);
 
   const dept = DEPARTMENTS[a.departmentId];
+  // Right-click repeats the buttons on the card; nothing lives only here.
+  const ctx = useContextMenu(
+    () => [
+      { label: t("Approve"), run: () => void decide(a.id, true) },
+      { label: t("Edit"), run: () => (setOpen(true), setEditing(true)) },
+      { label: t("Reject"), run: () => void decide(a.id, false) },
+      { label: t("Copy the text"), run: () => void copyText(a.content), separated: true },
+    ],
+    a.title,
+  );
 
   return (
-    <article ref={ref} className={`approval card ${active ? "active" : ""}`} onClick={onFocus} aria-label={t("{title}, from {floor}", { title: a.title, floor: t(dept.name) })}>
+    <article ref={ref} className={`approval card ${active ? "active" : ""}`} onClick={onFocus} {...ctx.bind} aria-label={t("{title}, from {floor}", { title: a.title, floor: t(dept.name) })}>
       <header className="approval-head">
         <span className="dot needs" aria-hidden />
         <div className="approval-title">
@@ -248,6 +255,7 @@ export function ApprovalCard({ approval: a, compact, active, editing: editingPro
           </footer>
         </>
       )}
+      {ctx.menu}
     </article>
   );
 }

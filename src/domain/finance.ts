@@ -91,3 +91,22 @@ export function warnings(snapshot: Snapshot, today = isoToday()): Warning[] {
   }
   return out;
 }
+
+/**
+ * Money received per month, for the last `months` months (oldest first).
+ * Only paid invoices in one currency count; the month is when it was marked paid.
+ */
+export function paidByMonth(docs: Doc[], currency: string, months = 6, today = isoToday()): { month: string; total: number }[] {
+  const [y, m] = today.split("-").map(Number);
+  const keys = Array.from({ length: months }, (_, i) => {
+    const d = new Date(Date.UTC(y, m - 1 - (months - 1 - i), 1));
+    return d.toISOString().slice(0, 7);
+  });
+  const sums = new Map(keys.map((k) => [k, 0]));
+  for (const d of docs) {
+    if (d.kind !== "invoice" || d.status !== "paid" || d.currency !== currency) continue;
+    const k = new Date(d.statusAt).toISOString().slice(0, 7);
+    if (sums.has(k)) sums.set(k, sums.get(k)! + totals(d.items, d.vatRate).total);
+  }
+  return keys.map((k) => ({ month: k, total: Math.round(sums.get(k)! * 100) / 100 }));
+}
