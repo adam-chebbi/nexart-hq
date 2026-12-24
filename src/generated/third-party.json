@@ -1,5 +1,5 @@
 {
- "generated": "2026-12-23",
+ "generated": "2026-12-24",
  "npm": [
   {
    "name": "@babel/runtime",
@@ -25,6 +25,11 @@
    "name": "@tauri-apps/api",
    "version": "2.13.0",
    "license": "Apache-2.0 OR MIT"
+  },
+  {
+   "name": "@tauri-apps/plugin-notification",
+   "version": "2.8.1",
+   "license": "MIT OR Apache-2.0"
   },
   {
    "name": "@tauri-apps/plugin-opener",
@@ -70,6 +75,11 @@
    "name": "its-fine",
    "version": "2.1.1",
    "license": "MIT"
+  },
+  {
+   "name": "lucide-react",
+   "version": "0.468.0",
+   "license": "ISC"
   },
   {
    "name": "react",
@@ -132,6 +142,11 @@
    "name": "aho-corasick",
    "version": "1.1.5",
    "license": "Unlicense OR MIT"
+  },
+  {
+   "name": "aliasable",
+   "version": "0.1.3",
+   "license": "MIT"
   },
   {
    "name": "alloc-no-stdlib",
@@ -260,6 +275,11 @@
   },
   {
    "name": "base64",
+   "version": "0.22.1",
+   "license": "MIT OR Apache-2.0"
+  },
+  {
+   "name": "base64",
    "version": "0.23.1",
    "license": "MIT OR Apache-2.0"
   },
@@ -317,6 +337,11 @@
    "name": "brotli-decompressor",
    "version": "6.4.2",
    "license": "BSD-3-Clause/MIT"
+  },
+  {
+   "name": "bufstream",
+   "version": "0.1.4",
+   "license": "MIT/Apache-2.0"
   },
   {
    "name": "bumpalo",
@@ -387,6 +412,11 @@
    "name": "chacha20poly1305",
    "version": "0.11.0",
    "license": "Apache-2.0 OR MIT"
+  },
+  {
+   "name": "chrono",
+   "version": "0.4.46",
+   "license": "MIT OR Apache-2.0"
   },
   {
    "name": "cipher",
@@ -624,9 +654,24 @@
    "license": "BSD-3-Clause"
   },
   {
+   "name": "email_address",
+   "version": "0.2.10",
+   "license": "MIT OR Apache-2.0"
+  },
+  {
+   "name": "email-encoding",
+   "version": "0.4.4",
+   "license": "MIT OR Apache-2.0"
+  },
+  {
    "name": "embed_plist",
    "version": "1.2.2",
    "license": "MIT OR Apache-2.0"
+  },
+  {
+   "name": "encodify",
+   "version": "1.0.3",
+   "license": "Apache-2.0 OR MIT"
   },
   {
    "name": "endi",
@@ -894,6 +939,16 @@
    "license": "MIT OR Apache-2.0"
   },
   {
+   "name": "hashify",
+   "version": "0.3.2",
+   "license": "Apache-2.0 OR MIT"
+  },
+  {
+   "name": "heck",
+   "version": "0.4.1",
+   "license": "MIT OR Apache-2.0"
+  },
+  {
    "name": "heck",
    "version": "0.5.0",
    "license": "MIT OR Apache-2.0"
@@ -917,6 +972,11 @@
    "name": "hmac",
    "version": "0.13.0",
    "license": "MIT OR Apache-2.0"
+  },
+  {
+   "name": "hostname",
+   "version": "0.4.2",
+   "license": "MIT"
   },
   {
    "name": "html5ever",
@@ -1022,6 +1082,16 @@
    "name": "idna_adapter",
    "version": "1.2.2",
    "license": "Apache-2.0 OR MIT"
+  },
+  {
+   "name": "imap",
+   "version": "3.0.0-alpha.15",
+   "license": "Apache-2.0 OR MIT"
+  },
+  {
+   "name": "imap-proto",
+   "version": "0.16.7",
+   "license": "MIT OR Apache-2.0"
   },
   {
    "name": "indexmap",
@@ -1134,6 +1204,16 @@
    "license": "MIT OR Apache-2.0"
   },
   {
+   "name": "lazy_static",
+   "version": "1.5.1",
+   "license": "MIT OR Apache-2.0"
+  },
+  {
+   "name": "lettre",
+   "version": "0.11.26",
+   "license": "MIT"
+  },
+  {
    "name": "libappindicator",
    "version": "0.10.0",
    "license": "Apache-2.0 OR MIT"
@@ -1194,6 +1274,16 @@
    "license": "MIT OR Apache-2.0 OR Zlib"
   },
   {
+   "name": "mac-notification-sys",
+   "version": "0.6.16",
+   "license": "MIT/Apache-2.0"
+  },
+  {
+   "name": "mail-parser",
+   "version": "1.0.6",
+   "license": "Apache-2.0 OR MIT"
+  },
+  {
    "name": "markup5ever",
    "version": "0.40.0",
    "license": "MIT OR Apache-2.0"
@@ -1212,6 +1302,11 @@
    "name": "mime",
    "version": "0.3.18",
    "license": "MIT OR Apache-2.0"
+  },
+  {
+   "name": "minimal-lexical",
+   "version": "0.2.1",
+   "license": "MIT/Apache-2.0"
   },
   {
    "name": "minisign-verify",
@@ -1262,6 +1357,21 @@
    "name": "nix",
    "version": "0.32.0",
    "license": "MIT"
+  },
+  {
+   "name": "nom",
+   "version": "7.1.3",
+   "license": "MIT"
+  },
+  {
+   "name": "nom",
+   "version": "8.0.0",
+   "license": "MIT"
+  },
+  {
+   "name": "notify-rust",
+   "version": "4.19.1",
+   "license": "MIT OR Apache-2.0"
   },
   {
    "name": "num",
@@ -1434,6 +1544,16 @@
    "license": "MIT OR Apache-2.0"
   },
   {
+   "name": "ouroboros",
+   "version": "0.18.5",
+   "license": "MIT OR Apache-2.0"
+  },
+  {
+   "name": "ouroboros_macro",
+   "version": "0.18.5",
+   "license": "MIT OR Apache-2.0"
+  },
+  {
    "name": "pango",
    "version": "0.22.9",
    "license": "MIT"
@@ -1549,6 +1669,11 @@
    "license": "MIT OR Apache-2.0"
   },
   {
+   "name": "proc-macro2-diagnostics",
+   "version": "0.10.1",
+   "license": "MIT/Apache-2.0"
+  },
+  {
    "name": "quick-xml",
    "version": "0.42.0",
    "license": "MIT"
@@ -1572,6 +1697,11 @@
    "name": "quote",
    "version": "1.0.47",
    "license": "MIT OR Apache-2.0"
+  },
+  {
+   "name": "quoted_printable",
+   "version": "0.5.2",
+   "license": "0BSD"
   },
   {
    "name": "r-efi",
@@ -1884,6 +2014,11 @@
    "license": "MIT OR Apache-2.0"
   },
   {
+   "name": "static_assertions",
+   "version": "1.1.0",
+   "license": "MIT OR Apache-2.0"
+  },
+  {
    "name": "string_cache",
    "version": "0.11.0",
    "license": "MIT OR Apache-2.0"
@@ -1964,6 +2099,11 @@
    "license": "Apache-2.0 OR MIT"
   },
   {
+   "name": "tauri-plugin-notification",
+   "version": "2.8.1",
+   "license": "Apache-2.0 OR MIT"
+  },
+  {
    "name": "tauri-plugin-opener",
    "version": "2.7.3",
    "license": "Apache-2.0 OR MIT"
@@ -1987,6 +2127,11 @@
    "name": "tauri-utils",
    "version": "2.11.1",
    "license": "Apache-2.0 OR MIT"
+  },
+  {
+   "name": "tauri-winrt-notification",
+   "version": "0.8.1",
+   "license": "MIT OR Apache-2.0"
   },
   {
    "name": "tempfile",
@@ -2274,6 +2419,11 @@
    "license": "CDLA-Permissive-2.0"
   },
   {
+   "name": "webpki-roots",
+   "version": "1.0.12",
+   "license": "CDLA-Permissive-2.0"
+  },
+  {
    "name": "webview2-com",
    "version": "0.39.1",
    "license": "MIT"
@@ -2544,6 +2694,11 @@
    "license": "MIT OR Apache-2.0"
   },
   {
+   "name": "yansi",
+   "version": "1.0.1",
+   "license": "MIT OR Apache-2.0"
+  },
+  {
    "name": "yoke",
    "version": "0.8.4",
    "license": "Unicode-3.0"
@@ -2559,13 +2714,28 @@
    "license": "MIT"
   },
   {
+   "name": "zbus",
+   "version": "6.8.0",
+   "license": "MIT"
+  },
+  {
    "name": "zbus_macros",
    "version": "5.19.0",
    "license": "MIT"
   },
   {
+   "name": "zbus_macros",
+   "version": "6.8.0",
+   "license": "MIT"
+  },
+  {
    "name": "zbus_names",
    "version": "4.3.5",
+   "license": "MIT"
+  },
+  {
+   "name": "zbus_utils",
+   "version": "6.2.0",
    "license": "MIT"
   },
   {
@@ -2626,6 +2796,16 @@
   {
    "name": "zmij",
    "version": "1.0.23",
+   "license": "MIT"
+  },
+  {
+   "name": "zocket",
+   "version": "0.2.1",
+   "license": "MIT"
+  },
+  {
+   "name": "zruntime",
+   "version": "0.2.5",
    "license": "MIT"
   },
   {
