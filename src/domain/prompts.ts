@@ -184,18 +184,20 @@ export function handoffNote(fromName: string, answer: string, limit = 700): stri
   return `${fromName} prepared this first:\n${cut}`;
 }
 
-// First match wins. Words in English and French.
+// First match wins, so the most specific floors come first. Words in English
+// and French. Checked against the 100 founder tasks (bench/tasks.json).
 const ROUTES: [DepartmentId, RegExp][] = [
-  ["finance", /\b(invoice|price|pricing|cost|budget|cash|expense|margin|tax|facture|prix|co[uû]t|tr[eé]sorerie|devis)\b/i],
-  ["legal", /\b(contract|terms|policy|gdpr|rgpd|legal|lawyer|contrat|conditions|juridique|avocat)\b/i],
-  ["marketing", /\b(post|posts|instagram|tiktok|linkedin|facebook|campaign|newsletter|brand|content|reel|seo|publication|campagne|contenu|marque)\b/i],
-  ["sales", /\b(offer|proposal|prospect|lead|client list|follow[- ]?up|pitch|outreach|offre|proposition|relance)\b/i],
-  ["support", /\b(customer|reply|complaint|refund|question from|faq|r[eé]ponse|r[eé]clamation|remboursement)\b/i],
-  ["product", /\b(feature|roadmap|feedback|specification|spec|user research|fonctionnalit[eé])\b/i],
-  ["engineering", /\b(code|website|app|bug|deploy|api|site web|d[eé]velopp)\b/i],
-  ["operations", /\b(supplier|stock|inventory|order|procedure|fournisseur|commande|proc[eé]dure)\b/i],
-  ["delivery", /\b(project plan|deadline|handover|kickoff|livraison|planning)\b/i],
-  ["people", /\b(hire|hiring|job post|recruit|onboarding|holiday|recrut|embauche|cong[eé]s)\b/i],
+  ["ceo", /\b(weekly report|daily plan|plan my day|decision memo|top three|rapport hebdo\w*|plan de la journ[eé]e)\b/i],
+  ["people", /\b(hire|hiring|job posts?|recruit\w*|onboarding|holidays?|interview questions|team member|recrut\w*|embauche\w*|cong[eé]s|annonce d'emploi)\b/i],
+  ["sales", /\b(offers?|proposals?|prospects?|leads?|client list|follow[- ]?ups?|pitch|outreach|offre|proposition|relance\w*)\b/i],
+  ["finance", /\b(invoices?|price|pricing|costs?|budget|cash|expenses?|margin|tax|factures?|prix|co[uû]ts?|tr[eé]sorerie|devis)\b/i],
+  ["legal", /\b(contracts?|terms|policy|gdpr|rgpd|legal|lawyer|contrat|conditions|juridique|avocat)\b/i],
+  ["marketing", /\b(posts?|instagram|tiktok|linkedin|facebook|campaign|newsletter|brand|content|reel|seo|publications?|campagne|contenu|marque)\b/i],
+  ["product", /\b(features?|roadmap|feedback|specification|spec|user research|user stor\w*|interview guide|interview \w+ \w+ customers|customer interviews?|fonctionnalit[eé]s?|sp[eé]cification)\b/i],
+  ["support", /\b(customers?|reply|complaints?|refunds?|question from|faq|r[eé]ponse|r[eé]clamation|remboursement)\b/i],
+  ["delivery", /\b(project|project plan|deadline|handover|kickoff|milestones?|event|livraison|planning)\b/i],
+  ["engineering", /\b(code|website|app|bug|deploy|api|host|hosting|technical plan|plan technique|site web|d[eé]velopp\w*)\b/i],
+  ["operations", /\b(suppliers?|stock|inventory|orders?|procedure|fournisseurs?|commande|proc[eé]dure)\b/i],
 ];
 
 /** The floor that should take a request. Falls back to the CEO office, which delegates. */

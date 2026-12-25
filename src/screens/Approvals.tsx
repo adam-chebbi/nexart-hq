@@ -121,6 +121,7 @@ export function ApprovalsScreen() {
               <li key={a.id}>
                 <span className={a.status === "approved" ? "ok" : "muted"}>{a.status === "approved" ? `✓ ${t("Approved")}` : `✕ ${t("Rejected")}`}</span> · {a.title}
                 <span className="muted"> · {t(spec(a.departmentId).name)}</span>
+                {a.decidedBy && <span className="muted small"> · {t("by {name}", { name: a.decidedBy })}</span>}
                 {a.file && <span className="muted small"> · {t("saved as {file}", { file: a.file })}</span>}
               </li>
             ))}

@@ -96,3 +96,36 @@
 .person p {
   margin: var(--space-1) 0 0;
 }
+
+/* PRD D9: teammates through a synced folder */
+.team-panel {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-5);
+  margin-block-end: var(--space-4);
+}
+.team-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3);
+}
+.team-row .field {
+  flex: 1 1 18rem;
+  min-width: 0;
+}
+.team-hint {
+  margin-block-start: calc(-1 * var(--space-2));
+}
+.team-how ol {
+  padding-inline-start: var(--space-5);
+  display: grid;
+  gap: var(--space-1);
+}
+.team-how code {
+  overflow-wrap: anywhere;
+}
+.team-conflict {
+  padding-inline: var(--space-5);
+  padding-block-start: var(--space-3);
+}

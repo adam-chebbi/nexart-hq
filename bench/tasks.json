@@ -1,0 +1,1032 @@
+{
+ "version": 1,
+ "note": "100 founder tasks for the Token Saver tests (PRD K5, K9). 'floor' and 'skill' are what a person would expect; 'must' are words a good answer contains.",
+ "tasks": [
+  {
+   "id": "t001",
+   "floor": "ceo",
+   "skill": "daily-plan",
+   "request": "Plan my day: I have three client calls, a supplier delivery and a tax form due Friday.",
+   "must": [
+    "top three",
+    "Friday"
+   ],
+   "lang": "en"
+  },
+  {
+   "id": "t002",
+   "floor": "ceo",
+   "skill": "weekly-report",
+   "request": "Write the weekly report for the team from these notes: 14 orders, 2 returns, new website went live.",
+   "must": [
+    "14",
+    "returns"
+   ],
+   "lang": "en"
+  },
+  {
+   "id": "t003",
+   "floor": "ceo",
+   "skill": "decision-memo",
+   "request": "Should I rent a small shop or keep selling only online? Write a one-page decision memo.",
+   "must": [
+    "shop",
+    "online",
+    "risk"
+   ],
+   "lang": "en"
+  },
+  {
+   "id": "t004",
+   "floor": "ceo",
+   "skill": null,
+   "request": "What should I focus on this month to grow?",
+   "must": [
+    "focus"
+   ],
+   "lang": "en"
+  },
+  {
+   "id": "t005",
+   "floor": "ceo",
+   "skill": "daily-plan",
+   "request": "I feel overwhelmed. Help me choose the three things that matter most today.",
+   "must": [
+    "three"
+   ],
+   "lang": "en"
+  },
+  {
+   "id": "t006",
+   "floor": "ceo",
+   "skill": "decision-memo",
+   "request": "Decision memo: hire a part-time helper now or wait until summer.",
+   "must": [
+    "option",
+    "summer"
+   ],
+   "lang": "en"
+  },
+  {
+   "id": "t007",
+   "floor": "ceo",
+   "skill": "weekly-report",
+   "request": "Weekly report: revenue up 8%, one late delivery, two new wholesale leads.",
+   "must": [
+    "8%",
+    "late"
+   ],
+   "lang": "en"
+  },
+  {
+   "id": "t008",
+   "floor": "ceo",
+   "skill": null,
+   "request": "Give me a 90-day plan for the business.",
+   "must": [
+    "90"
+   ],
+   "lang": "en"
+  },
+  {
+   "id": "t009",
+   "floor": "ceo",
+   "skill": null,
+   "request": "Quels sont mes trois objectifs pour ce trimestre ?",
+   "must": [
+    "trimestre"
+   ],
+   "lang": "fr"
+  },
+  {
+   "id": "t010",
+   "floor": "finance",
+   "skill": "invoice-draft",
+   "request": "Draft an invoice for Café Lila: 40 candles at 18 TND each, due in 30 days.",
+   "must": [
+    "720",
+    "30"
+   ],
+   "lang": "en"
+  },
+  {
+   "id": "t011",
+   "floor": "finance",
+   "skill": "pricing-calculator",
+   "request": "Price my new soap: materials cost 3.2 TND, packaging 0.8, I want a 60% margin.",
+   "must": [
+    "margin",
+    "60%"
+   ],
+   "lang": "en"
+  },
+  {
+   "id": "t012",
+   "floor": "finance",
+   "skill": "cash-forecast",
+   "request": "Make a cash forecast for the next three months with rent of 900 and sales of about 3000 a month.",
+   "must": [
+    "900",
+    "month"
+   ],
+   "lang": "en"
+  },
+  {
+   "id": "t013",
+   "floor": "finance",
+   "skill": "invoice-draft",
+   "request": "Prepare an invoice for the wedding photography job, 1,200 EUR, 30% deposit already paid.",
+   "must": [
+    "deposit",
+    "840"
+   ],
+   "lang": "en"
+  },
+  {
+   "id": "t014",
+   "floor": "finance",
+   "skill": "pricing-calculator",
+   "request": "How should I price a two-hour workshop for 10 people?",
+   "must": [
+    "per person"
+   ],
+   "lang": "en"
+  },
+  {
+   "id": "t015",
+   "floor": "finance",
+   "skill": null,
+   "request": "List the expenses I can cut this quarter.",
+   "must": [
+    "expense"
+   ],
+   "lang": "en"
+  },
+  {
+   "id": "t016",
+   "floor": "finance",
+   "skill": "cash-forecast",
+   "request": "Will my cash last until September if sales drop by 20%?",
+   "must": [
+    "September",
+    "20%"
+   ],
+   "lang": "en"
+  },
+  {
+   "id": "t017",
+   "floor": "finance",
+   "skill": null,
+   "request": "Explain my margin in simple words: I sell at 25 and it costs me 11.",
+   "must": [
+    "14",
+    "56"
+   ],
+   "lang": "en"
+  },
+  {
+   "id": "t018",
+   "floor": "finance",
+   "skill": "invoice-draft",
+   "request": "Fais une facture pour 12 heures de conseil à 60 € de l'heure.",
+   "must": [
+    "720"
+   ],
+   "lang": "fr"
+  },
+  {
+   "id": "t019",
+   "floor": "finance",
+   "skill": null,
+   "request": "Make a simple monthly budget for a market stall.",
+   "must": [
+    "budget"
+   ],
+   "lang": "en"
+  },
+  {
+   "id": "t020",
+   "floor": "sales",
+   "skill": "offer-proposal",
+   "request": "Write a proposal for a hotel that wants 200 gift boxes for its guests.",
+   "must": [
+    "200",
+    "price"
+   ],
+   "lang": "en"
+  },
+  {
+   "id": "t021",
+   "floor": "sales",
+   "skill": "follow-up-sequence",
+   "request": "Write polite follow-ups for a lead who went quiet after my quote.",
+   "must": [
+    "quote"
+   ],
+   "lang": "en"
+  },
+  {
+   "id": "t022",
+   "floor": "sales",
+   "skill": "offer-proposal",
+   "request": "Prepare an offer for a yearly cleaning contract for a small office.",
+   "must": [
+    "yearly"
+   ],
+   "lang": "en"
+  },
+  {
+   "id": "t023",
+   "floor": "sales",
+   "skill": "follow-up-sequence",
+   "request": "Follow up with three shops that took my samples last week.",
+   "must": [
+    "samples"
+   ],
+   "lang": "en"
+  },
+  {
+   "id": "t024",
+   "floor": "sales",
+   "skill": null,
+   "request": "Write a short pitch for my bakery to send to local cafés.",
+   "must": [
+    "café"
+   ],
+   "lang": "en"
+  },
+  {
+   "id": "t025",
+   "floor": "sales",
+   "skill": null,
+   "request": "Find the best way to reach wedding planners in my city.",
+   "must": [
+    "wedding"
+   ],
+   "lang": "en"
+  },
+  {
+   "id": "t026",
+   "floor": "sales",
+   "skill": "offer-proposal",
+   "request": "Proposal for a school that wants weekly art classes, 25 children.",
+   "must": [
+    "25",
+    "weekly"
+   ],
+   "lang": "en"
+  },
+  {
+   "id": "t027",
+   "floor": "sales",
+   "skill": "follow-up-sequence",
+   "request": "Relance un client qui n'a pas répondu à mon devis depuis deux semaines.",
+   "must": [
+    "devis"
+   ],
+   "lang": "fr"
+  },
+  {
+   "id": "t028",
+   "floor": "sales",
+   "skill": null,
+   "request": "Make a list of questions to ask a new lead on the first call.",
+   "must": [
+    "question"
+   ],
+   "lang": "en"
+  },
+  {
+   "id": "t029",
+   "floor": "marketing",
+   "skill": "social-post-pack",
+   "request": "Write five Instagram posts for our spring collection of ceramic mugs.",
+   "must": [
+    "spring",
+    "mug"
+   ],
+   "lang": "en"
+  },
+  {
+   "id": "t030",
+   "floor": "marketing",
+   "skill": "content-calendar",
+   "request": "Make a content calendar for May: two posts a week, one newsletter.",
+   "must": [
+    "May",
+    "newsletter"
+   ],
+   "lang": "en"
+  },
+  {
+   "id": "t031",
+   "floor": "marketing",
+   "skill": "social-post-pack",
+   "request": "LinkedIn post announcing that we now deliver to Sousse.",
+   "must": [
+    "Sousse"
+   ],
+   "lang": "en"
+  },
+  {
+   "id": "t032",
+   "floor": "marketing",
+   "skill": null,
+   "request": "Ideas for a small campaign around Mother's Day.",
+   "must": [
+    "Mother"
+   ],
+   "lang": "en"
+  },
+  {
+   "id": "t033",
+   "floor": "marketing",
+   "skill": "content-calendar",
+   "request": "Plan a month of TikTok content for a yoga studio.",
+   "must": [
+    "yoga"
+   ],
+   "lang": "en"
+  },
+  {
+   "id": "t034",
+   "floor": "marketing",
+   "skill": null,
+   "request": "Write a newsletter about our new opening hours.",
+   "must": [
+    "hours"
+   ],
+   "lang": "en"
+  },
+  {
+   "id": "t035",
+   "floor": "marketing",
+   "skill": null,
+   "request": "How can I improve my shop's SEO without paying anyone?",
+   "must": [
+    "search"
+   ],
+   "lang": "en"
+  },
+  {
+   "id": "t036",
+   "floor": "marketing",
+   "skill": "social-post-pack",
+   "request": "Écris trois publications Facebook pour la rentrée scolaire.",
+   "must": [
+    "rentrée"
+   ],
+   "lang": "fr"
+  },
+  {
+   "id": "t037",
+   "floor": "marketing",
+   "skill": null,
+   "request": "Give my brand a short tagline. We make natural honey.",
+   "must": [
+    "honey"
+   ],
+   "lang": "en"
+  },
+  {
+   "id": "t038",
+   "floor": "support",
+   "skill": "complaint-handling",
+   "request": "A customer says the vase arrived broken and wants a refund. Draft the reply.",
+   "must": [
+    "sorry",
+    "refund"
+   ],
+   "lang": "en"
+  },
+  {
+   "id": "t039",
+   "floor": "support",
+   "skill": "reply-templates",
+   "request": "Make reply templates for the five questions customers ask most about shipping.",
+   "must": [
+    "shipping"
+   ],
+   "lang": "en"
+  },
+  {
+   "id": "t040",
+   "floor": "support",
+   "skill": "complaint-handling",
+   "request": "Reply to a customer angry that her order is two weeks late.",
+   "must": [
+    "late"
+   ],
+   "lang": "en"
+  },
+  {
+   "id": "t041",
+   "floor": "support",
+   "skill": "reply-templates",
+   "request": "Templates for answering questions about our return policy.",
+   "must": [
+    "return"
+   ],
+   "lang": "en"
+  },
+  {
+   "id": "t042",
+   "floor": "support",
+   "skill": null,
+   "request": "A customer asks if the cream is safe for children. What should I answer?",
+   "must": [
+    "professional"
+   ],
+   "lang": "en"
+  },
+  {
+   "id": "t043",
+   "floor": "support",
+   "skill": "complaint-handling",
+   "request": "Handle this complaint: the course video does not play.",
+   "must": [
+    "video"
+   ],
+   "lang": "en"
+  },
+  {
+   "id": "t044",
+   "floor": "support",
+   "skill": null,
+   "request": "Write an FAQ for our booking page.",
+   "must": [
+    "booking"
+   ],
+   "lang": "en"
+  },
+  {
+   "id": "t045",
+   "floor": "support",
+   "skill": "complaint-handling",
+   "request": "Réponds à une réclamation : le colis est arrivé ouvert.",
+   "must": [
+    "colis"
+   ],
+   "lang": "fr"
+  },
+  {
+   "id": "t046",
+   "floor": "support",
+   "skill": null,
+   "request": "Answer a customer who wants to change her delivery address.",
+   "must": [
+    "address"
+   ],
+   "lang": "en"
+  },
+  {
+   "id": "t047",
+   "floor": "product",
+   "skill": "product-spec",
+   "request": "Write a spec for a gift card feature on our shop.",
+   "must": [
+    "gift card"
+   ],
+   "lang": "en"
+  },
+  {
+   "id": "t048",
+   "floor": "product",
+   "skill": "customer-interview",
+   "request": "Prepare questions to interview five customers about why they buy from us.",
+   "must": [
+    "why"
+   ],
+   "lang": "en"
+  },
+  {
+   "id": "t049",
+   "floor": "product",
+   "skill": null,
+   "request": "Turn this customer feedback into a short roadmap: slow delivery, want more colors, site hard to use on phone.",
+   "must": [
+    "delivery",
+    "phone"
+   ],
+   "lang": "en"
+  },
+  {
+   "id": "t050",
+   "floor": "product",
+   "skill": "product-spec",
+   "request": "One-page spec for a loyalty card: every 10th coffee free.",
+   "must": [
+    "10th"
+   ],
+   "lang": "en"
+  },
+  {
+   "id": "t051",
+   "floor": "product",
+   "skill": "customer-interview",
+   "request": "Interview guide for people who stopped buying.",
+   "must": [
+    "stopped"
+   ],
+   "lang": "en"
+  },
+  {
+   "id": "t052",
+   "floor": "product",
+   "skill": null,
+   "request": "Which feature should we build first: online booking or a mobile menu?",
+   "must": [
+    "booking"
+   ],
+   "lang": "en"
+  },
+  {
+   "id": "t053",
+   "floor": "product",
+   "skill": null,
+   "request": "Summarize what users say in this feedback: 'love the taste, hate the packaging'.",
+   "must": [
+    "packaging"
+   ],
+   "lang": "en"
+  },
+  {
+   "id": "t054",
+   "floor": "product",
+   "skill": "product-spec",
+   "request": "Spécification d'une fonctionnalité de réservation en ligne.",
+   "must": [
+    "réservation"
+   ],
+   "lang": "fr"
+  },
+  {
+   "id": "t055",
+   "floor": "product",
+   "skill": null,
+   "request": "Write user stories for a simple order tracking page.",
+   "must": [
+    "order"
+   ],
+   "lang": "en"
+  },
+  {
+   "id": "t056",
+   "floor": "engineering",
+   "skill": "code-plan",
+   "request": "Plan how to add online payment to our website.",
+   "must": [
+    "payment"
+   ],
+   "lang": "en"
+  },
+  {
+   "id": "t057",
+   "floor": "engineering",
+   "skill": "code-plan",
+   "request": "Technical plan to move our shop site to a faster host.",
+   "must": [
+    "host"
+   ],
+   "lang": "en"
+  },
+  {
+   "id": "t058",
+   "floor": "engineering",
+   "skill": null,
+   "request": "There is a bug: the contact form sends nothing. What should I check?",
+   "must": [
+    "form"
+   ],
+   "lang": "en"
+  },
+  {
+   "id": "t059",
+   "floor": "engineering",
+   "skill": null,
+   "request": "Explain in plain words what an API is and if I need one.",
+   "must": [
+    "API"
+   ],
+   "lang": "en"
+  },
+  {
+   "id": "t060",
+   "floor": "engineering",
+   "skill": "code-plan",
+   "request": "Plan a simple app for taking table orders in our café.",
+   "must": [
+    "order"
+   ],
+   "lang": "en"
+  },
+  {
+   "id": "t061",
+   "floor": "engineering",
+   "skill": null,
+   "request": "Our website is slow on phones. What are the first fixes?",
+   "must": [
+    "image"
+   ],
+   "lang": "en"
+  },
+  {
+   "id": "t062",
+   "floor": "engineering",
+   "skill": null,
+   "request": "Write the steps to deploy the new landing page safely.",
+   "must": [
+    "backup"
+   ],
+   "lang": "en"
+  },
+  {
+   "id": "t063",
+   "floor": "engineering",
+   "skill": "code-plan",
+   "request": "Plan technique pour un site web vitrine de trois pages.",
+   "must": [
+    "page"
+   ],
+   "lang": "fr"
+  },
+  {
+   "id": "t064",
+   "floor": "engineering",
+   "skill": null,
+   "request": "Check what we need to keep the app secure.",
+   "must": [
+    "password"
+   ],
+   "lang": "en"
+  },
+  {
+   "id": "t065",
+   "floor": "operations",
+   "skill": "supplier-order",
+   "request": "Make the supplier order list for next week: wax, wicks, 200 jars.",
+   "must": [
+    "200",
+    "wax"
+   ],
+   "lang": "en"
+  },
+  {
+   "id": "t066",
+   "floor": "operations",
+   "skill": "process-sop",
+   "request": "Write a procedure for packing fragile orders.",
+   "must": [
+    "fragile"
+   ],
+   "lang": "en"
+  },
+  {
+   "id": "t067",
+   "floor": "operations",
+   "skill": "supplier-order",
+   "request": "Order list for flour, sugar and butter for 300 croissants.",
+   "must": [
+    "300"
+   ],
+   "lang": "en"
+  },
+  {
+   "id": "t068",
+   "floor": "operations",
+   "skill": "process-sop",
+   "request": "Procedure for opening the shop in the morning.",
+   "must": [
+    "morning"
+   ],
+   "lang": "en"
+  },
+  {
+   "id": "t069",
+   "floor": "operations",
+   "skill": null,
+   "request": "How do I keep track of stock without expensive software?",
+   "must": [
+    "stock"
+   ],
+   "lang": "en"
+  },
+  {
+   "id": "t070",
+   "floor": "operations",
+   "skill": null,
+   "request": "Compare two suppliers: one cheaper, one faster.",
+   "must": [
+    "faster"
+   ],
+   "lang": "en"
+  },
+  {
+   "id": "t071",
+   "floor": "operations",
+   "skill": "process-sop",
+   "request": "Write a checklist procedure for closing the kitchen.",
+   "must": [
+    "kitchen"
+   ],
+   "lang": "en"
+  },
+  {
+   "id": "t072",
+   "floor": "operations",
+   "skill": "supplier-order",
+   "request": "Prépare la commande fournisseur pour le mois prochain.",
+   "must": [
+    "commande"
+   ],
+   "lang": "fr"
+  },
+  {
+   "id": "t073",
+   "floor": "operations",
+   "skill": null,
+   "request": "Plan the inventory count for the end of the year.",
+   "must": [
+    "inventory"
+   ],
+   "lang": "en"
+  },
+  {
+   "id": "t074",
+   "floor": "delivery",
+   "skill": "project-kickoff",
+   "request": "Kickoff plan for the website project with the hotel client.",
+   "must": [
+    "hotel"
+   ],
+   "lang": "en"
+  },
+  {
+   "id": "t075",
+   "floor": "delivery",
+   "skill": "project-kickoff",
+   "request": "Prepare the kickoff meeting for a three-month branding project.",
+   "must": [
+    "three-month"
+   ],
+   "lang": "en"
+  },
+  {
+   "id": "t076",
+   "floor": "delivery",
+   "skill": null,
+   "request": "Make a project plan with milestones for the shop renovation.",
+   "must": [
+    "milestone"
+   ],
+   "lang": "en"
+  },
+  {
+   "id": "t077",
+   "floor": "delivery",
+   "skill": null,
+   "request": "The deadline is in two weeks and we are late. What do we cut?",
+   "must": [
+    "deadline"
+   ],
+   "lang": "en"
+  },
+  {
+   "id": "t078",
+   "floor": "delivery",
+   "skill": null,
+   "request": "Write a handover note for the client at the end of the project.",
+   "must": [
+    "handover"
+   ],
+   "lang": "en"
+  },
+  {
+   "id": "t079",
+   "floor": "delivery",
+   "skill": "project-kickoff",
+   "request": "Project kickoff for a wedding: 120 guests, 3 suppliers.",
+   "must": [
+    "120"
+   ],
+   "lang": "en"
+  },
+  {
+   "id": "t080",
+   "floor": "delivery",
+   "skill": null,
+   "request": "Planning de livraison pour 5 clients cette semaine.",
+   "must": [
+    "livraison"
+   ],
+   "lang": "fr"
+  },
+  {
+   "id": "t081",
+   "floor": "delivery",
+   "skill": null,
+   "request": "Track the open tasks for the event next Saturday.",
+   "must": [
+    "Saturday"
+   ],
+   "lang": "en"
+  },
+  {
+   "id": "t082",
+   "floor": "delivery",
+   "skill": null,
+   "request": "How do I tell a client the project will be one week late?",
+   "must": [
+    "week"
+   ],
+   "lang": "en"
+  },
+  {
+   "id": "t083",
+   "floor": "legal",
+   "skill": "contract-review",
+   "request": "Read this contract clause: 'The supplier may change prices at any time.' Is it risky?",
+   "must": [
+    "risk",
+    "professional"
+   ],
+   "lang": "en"
+  },
+  {
+   "id": "t084",
+   "floor": "legal",
+   "skill": null,
+   "request": "Write simple terms and conditions for my online shop.",
+   "must": [
+    "professional"
+   ],
+   "lang": "en"
+  },
+  {
+   "id": "t085",
+   "floor": "legal",
+   "skill": null,
+   "request": "Do I need a privacy policy for my newsletter sign-up?",
+   "must": [
+    "privacy",
+    "professional"
+   ],
+   "lang": "en"
+  },
+  {
+   "id": "t086",
+   "floor": "legal",
+   "skill": "contract-review",
+   "request": "First read of a rental contract for a small shop.",
+   "must": [
+    "rent",
+    "professional"
+   ],
+   "lang": "en"
+  },
+  {
+   "id": "t087",
+   "floor": "legal",
+   "skill": null,
+   "request": "What should a freelance contract include?",
+   "must": [
+    "payment",
+    "professional"
+   ],
+   "lang": "en"
+  },
+  {
+   "id": "t088",
+   "floor": "legal",
+   "skill": "contract-review",
+   "request": "Contract review: exclusivity clause for 3 years.",
+   "must": [
+    "exclusiv",
+    "professional"
+   ],
+   "lang": "en"
+  },
+  {
+   "id": "t089",
+   "floor": "legal",
+   "skill": null,
+   "request": "Quelles clauses mettre dans un contrat de prestation ?",
+   "must": [
+    "contrat"
+   ],
+   "lang": "fr"
+  },
+  {
+   "id": "t090",
+   "floor": "legal",
+   "skill": null,
+   "request": "Is it legal to use photos I found online on my site?",
+   "must": [
+    "permission",
+    "professional"
+   ],
+   "lang": "en"
+  },
+  {
+   "id": "t091",
+   "floor": "legal",
+   "skill": null,
+   "request": "Draft a GDPR notice for collecting customer emails.",
+   "must": [
+    "consent",
+    "professional"
+   ],
+   "lang": "en"
+  },
+  {
+   "id": "t092",
+   "floor": "people",
+   "skill": "job-post",
+   "request": "Write a job post for a part-time sales assistant, weekends only.",
+   "must": [
+    "weekend"
+   ],
+   "lang": "en"
+  },
+  {
+   "id": "t093",
+   "floor": "people",
+   "skill": "job-post",
+   "request": "Job post for a junior baker, early mornings.",
+   "must": [
+    "morning"
+   ],
+   "lang": "en"
+  },
+  {
+   "id": "t094",
+   "floor": "people",
+   "skill": null,
+   "request": "Plan the onboarding of a new employee in the first week.",
+   "must": [
+    "first day"
+   ],
+   "lang": "en"
+  },
+  {
+   "id": "t095",
+   "floor": "people",
+   "skill": null,
+   "request": "How should I handle holiday requests in a team of four?",
+   "must": [
+    "holiday"
+   ],
+   "lang": "en"
+  },
+  {
+   "id": "t096",
+   "floor": "people",
+   "skill": "job-post",
+   "request": "Hiring a freelance designer: write the post.",
+   "must": [
+    "designer"
+   ],
+   "lang": "en"
+  },
+  {
+   "id": "t097",
+   "floor": "people",
+   "skill": null,
+   "request": "Write interview questions for a delivery driver.",
+   "must": [
+    "question"
+   ],
+   "lang": "en"
+  },
+  {
+   "id": "t098",
+   "floor": "people",
+   "skill": null,
+   "request": "Recrutement d'un serveur pour l'été : écris l'annonce.",
+   "must": [
+    "été"
+   ],
+   "lang": "fr"
+  },
+  {
+   "id": "t099",
+   "floor": "people",
+   "skill": null,
+   "request": "Write a kind message to a team member who is often late.",
+   "must": [
+    "late"
+   ],
+   "lang": "en"
+  },
+  {
+   "id": "t100",
+   "floor": "people",
+   "skill": null,
+   "request": "Make a simple holiday plan for August.",
+   "must": [
+    "August"
+   ],
+   "lang": "en"
+  }
+ ]
+}

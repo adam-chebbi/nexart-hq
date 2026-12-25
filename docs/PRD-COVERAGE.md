@@ -83,7 +83,7 @@ So:
 | D6 | P0 | Done | Tool rounds capped at 3, a 30-day token budget, and the emergency stop. Failures are reported. |
 | D7 | P0 | Done | Second opinion: a reviewer pass. On by default for Legal, Finance, People and Sales; its notes are shown and added to the draft's "Why". |
 | D8 | P1 | Done | Board meeting mode in Ask: up to three views, then one CEO memo on the Board's desk. |
-| D9 | P2 | Open | Teammates on their own computer. |
+| D9 | P2 | Done | No server: the company folder lives in a folder a sync service shares (OneDrive, Dropbox, Google Drive, Syncthing), opened on each computer from People → Teammates. Each computer names its person; events and decisions carry that name, and each person writes their own activity log so two computers never write the same log. The app checks the folder every 4 seconds and reloads when a teammate changed it. Copies a sync service keeps after a clash are shown with what to do. Passwords are never synced. |
 | 10.3 | P0 | Done | Each floor has `departments/<id>/memory.md`. The owner can read, edit and delete every line in the office. Edited approvals and Correct add lines. Memory is sent with each request (at most 15 lines). |
 | 14.1 | P0 | Done | Trust levels 1–3 per floor, starting at 1. |
 | 14.2 | P0 | Done | `always_asks` in Rust: money, send, publish, sign, delete, account, personal data, install, permissions. |
@@ -141,10 +141,10 @@ So:
 | K2 | P0 | Done | 30-day company budget and a per-floor 30-day budget (Floor settings), both enforced in Rust before any call leaves. Each request can also have its own token limit (5k–50k); it stops at the limit and can be resumed. |
 | K3 | P0 | Done | "What is sent" list in Ask: each part, why it is sent, and about how many tokens. |
 | K4 | P0 | Done | Fixed baseline method; estimates say "about". |
-| K5 | P0 | Needs people | Needs the 100-founder-task test set. |
+| K5 | P0 | Done (run needs a key) | `bench/tasks.json` holds 100 founder tasks across the 11 floors, in English and French. `pnpm bench:quality` answers each with the saver prompt and the full prompt on any OpenAI-compatible provider (a free model works), scores each out of 100 (a model judge plus the expected words) and fails if the saver falls more than 2 points behind. The result goes to `bench/quality.json`. |
 | K6 | P0 | Done | `saver::clean` only trims blank space. |
 | K7, K8 | P0 | Done | Cache key includes the brief; cache is per company. |
-| K9 | P0 | Needs people | Same test set as K5. |
+| K9 | P0 | Done | `pnpm bench` runs in CI and in the release workflow: it rebuilds the prompts for the 100 tasks and fails when tokens rise more than 10% over `bench/tokens.json`, or when floor or skill choice gets worse. A rise on purpose is recorded with `pnpm bench:update` and explained in the commit. First record: saver about 14% below the full prompt, 97 of 100 floors right, 78 skills right. |
 
 ## Security and privacy (14)
 

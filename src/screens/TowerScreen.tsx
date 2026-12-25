@@ -565,6 +565,7 @@ function Office({ dept, state, onClose }: { dept: Department; state: AgentState;
             {log.map((e) => (
               <li key={e.id}>
                 {new Date(e.at).toLocaleString(locale(), { dateStyle: "short", timeStyle: "short" })} · {e.summary}
+                {e.by && <span> · {t("by {name}", { name: e.by })}</span>}
               </li>
             ))}
           </ul>

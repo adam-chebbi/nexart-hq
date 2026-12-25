@@ -76,7 +76,25 @@ fn current(app: &AppHandle) -> Result<Option<Workspace>, String> {
         }
     }
     let lock = if ws.is_encrypted() { key.clone() } else { None };
-    Ok(Some(ws.with_lock(lock)))
+    Ok(Some(ws.with_lock(lock).with_seat(seat(app))))
+}
+
+const SEAT_FILE: &str = "seat.txt";
+
+/// The name of the person at this computer, for a company shared through a
+/// synced folder (PRD D9). Kept on this computer only.
+fn seat(app: &AppHandle) -> Option<String> {
+    let text = fs::read_to_string(config_dir(app).ok()?.join(SEAT_FILE)).ok()?;
+    let name = text.trim().to_string();
+    (!name.is_empty()).then_some(name)
+}
+
+fn check_seat(name: &str) -> Result<String, String> {
+    let name = name.trim();
+    if name.chars().count() > 40 || name.chars().any(char::is_control) {
+        return Err("Give a name of up to 40 characters.".into());
+    }
+    Ok(name.to_string())
 }
 
 fn require(app: &AppHandle) -> Result<Workspace, String> {
@@ -1547,6 +1565,55 @@ fn company_switch(app: AppHandle, state: State<AppState>, root: String) -> Resul
 }
 
 #[tauri::command]
+fn seat_get(app: AppHandle) -> Option<String> {
+    seat(&app)
+}
+
+/// Sets who works at this computer. An empty name turns names off.
+#[tauri::command]
+fn seat_set(app: AppHandle, name: String) -> Result<Option<Snapshot>, String> {
+    let name = check_seat(&name)?;
+    let dir = config_dir(&app)?;
+    fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    fs::write(dir.join(SEAT_FILE), name.as_bytes()).map_err(|e| e.to_string())?;
+    if let Some(ws) = current(&app)?
+        && !name.is_empty()
+    {
+        ws.append_event("seat_named", None, &format!("{name} works on this company from their computer"))?;
+    }
+    load_company(app)
+}
+
+/// A cheap fingerprint of the records, checked every few seconds so a
+/// teammate's change on another computer shows up here (PRD D9).
+#[tauri::command]
+fn company_stamp(app: AppHandle) -> Result<Option<String>, String> {
+    Ok(current(&app)?.map(|ws| ws.stamp()))
+}
+
+/// Opens a company kept in a folder a sync service shares (OneDrive,
+/// Dropbox, Google Drive, Syncthing), so teammates work on the same company.
+#[tauri::command]
+fn company_open_folder(app: AppHandle, state: State<AppState>, root: String) -> Result<Option<Snapshot>, String> {
+    let mut target = fs::canonicalize(root.trim().trim_matches('"')).map_err(|_| "That folder was not found.".to_string())?;
+    // Accept the company.md file or the .nexart folder too.
+    if target.is_file() || target.file_name().is_some_and(|n| n == ".nexart") {
+        target = target.parent().map(PathBuf::from).unwrap_or(target);
+    }
+    // Windows adds \\?\ in front of a canonical path; keep the plain form.
+    let target = PathBuf::from(target.to_string_lossy().trim_start_matches(r"\\?\").to_string());
+    if !Workspace::open(target.clone()).exists() {
+        return Err("That folder holds no Nexart HQ company. Choose the folder that contains company.md.".into());
+    }
+    {
+        let _guard = state.lock.lock().map_err(|e| e.to_string())?;
+        *state.key.lock().map_err(|e| e.to_string())? = None;
+        fs::write(pointer_path(&app)?, target.to_string_lossy().as_bytes()).map_err(|e| e.to_string())?;
+    }
+    load_company(app)
+}
+
+#[tauri::command]
 fn close_company(app: AppHandle, state: State<AppState>) -> Result<(), String> {
     *state.key.lock().map_err(|e| e.to_string())? = None;
     let pointer = pointer_path(&app)?;
@@ -1880,6 +1947,10 @@ pub fn run() {
             share_save,
             skill_create,
             company_switch,
+            company_open_folder,
+            company_stamp,
+            seat_get,
+            seat_set,
             site_read,
             shortcut_set,
             tray::tray_set

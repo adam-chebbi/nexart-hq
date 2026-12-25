@@ -6,6 +6,7 @@ import type { Person, PersonKind } from "../domain/types";
 import { agentState, floors, useStore } from "../store";
 import { EmptyState, Field, FormGrid, Icon, Modal, PageHead, Pill, Tabs, confirmAction } from "../design/kit";
 import { t } from "../i18n";
+import { TeamPanel } from "./Team";
 
 type Tab = "agents" | PersonKind;
 
@@ -39,6 +40,7 @@ export function PeopleScreen() {
         onChange={setTab}
         items={[{ id: "agents" as Tab, label: t("Agents") }, ...KINDS.map((k) => ({ id: k.id as Tab, label: t(k.label), count: people.filter((p) => p.kind === k.id).length }))]}
       />
+      {tab === "teammate" && <TeamPanel />}
       {tab === "agents" ? (
         <ul className="plain people-list">
           {floors(snapshot).map((f) => (

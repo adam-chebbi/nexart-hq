@@ -111,6 +111,10 @@ export interface Backend {
   /** PRD T13: every company in the Nexart HQ folder, counts only. */
   companiesList(): Promise<CompanySummary[]>;
   companySwitch(root: string): Promise<Snapshot | null>;
+  companyOpenFolder(root: string): Promise<Snapshot | null>;
+  companyStamp(): Promise<string | null>;
+  seatGet(): Promise<string | null>;
+  seatSet(name: string): Promise<Snapshot | null>;
   /** Saves a picture, video or lobby card the owner chose to share; returns where. */
   shareSave(name: string, data: string): Promise<string>;
   aiResume(): Promise<AiStatus>;
@@ -253,6 +257,10 @@ const desktop: Backend = {
   siteRead: (url) => invoke<SiteText>("site_read", { url }),
   companiesList: () => invoke<CompanySummary[]>("companies_list"),
   companySwitch: (root) => invoke<Snapshot | null>("company_switch", { root }),
+  companyOpenFolder: (root) => invoke<Snapshot | null>("company_open_folder", { root }),
+  companyStamp: () => invoke<string | null>("company_stamp"),
+  seatGet: () => invoke<string | null>("seat_get"),
+  seatSet: (name) => invoke<Snapshot | null>("seat_set", { name }),
   shareSave: (name, data) => invoke<string>("share_save", { name, data }),
   addFloor: (department) => invoke<Snapshot>("add_floor", { department }),
   removeFloor: (id) => invoke<Snapshot>("remove_floor", { id }),
@@ -490,6 +498,18 @@ function browserBackend(): Backend {
       return [{ root: "preview", name: (m.state.profile as { name?: string }).name ?? "My Company", locked: false, floors: m.state.departments.map((d) => d.id), waiting: m.state.approvals.filter((a) => a.status === "waiting").length, current: true }];
     },
     async companySwitch() {
+      throw new Error(DESKTOP_ONLY);
+    },
+    async companyOpenFolder() {
+      throw new Error(DESKTOP_ONLY);
+    },
+    async companyStamp() {
+      return null;
+    },
+    async seatGet() {
+      return null;
+    },
+    async seatSet() {
       throw new Error(DESKTOP_ONLY);
     },
     async shareSave(name, data) {

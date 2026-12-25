@@ -52,6 +52,8 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm test
+      - name: Token test on the 100 founder tasks (PRD K9)
+        run: pnpm bench
       - name: Skill Store catalog is signed
         run: node scripts/build-store.mjs --check
       # macOS code signing and notarization, only once the secrets exist:

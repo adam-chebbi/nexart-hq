@@ -148,6 +148,9 @@ pub struct Approval {
     /// True when the floor's own allowance approved it, not a click (PRD 14.1 level 3).
     #[serde(default)]
     pub auto: bool,
+    /// The teammate who decided, when seats are named (PRD D9).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub decided_by: Option<String>,
 }
 
 /// One call to a connected tool, waiting for the owner.
@@ -197,6 +200,9 @@ pub struct Event {
     pub kind: String,
     pub department_id: Option<String>,
     pub summary: String,
+    /// The teammate whose computer did it, when seats are named (PRD D9).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub by: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -209,6 +215,11 @@ pub struct Snapshot {
     pub events: Vec<Event>,
     /// Each floor's memory.md, one line per item (PRD 10.3).
     pub memory: std::collections::BTreeMap<String, Vec<String>>,
+    /// Changes when any record changes on disk, so a teammate's work is
+    /// picked up without a restart (PRD D9).
+    pub stamp: String,
+    /// Copies a sync service made when two computers changed the same file.
+    pub conflicts: Vec<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -246,6 +257,17 @@ pub fn now_ms() -> u64 {
 }
 
 /// Ids only need to be unique inside one company folder.
+/// A file a sync service wrote beside the real one after a clash, such as
+/// "state-LAPTOP.json", "state (conflicted copy).json" or
+/// "state.sync-conflict-20260101-120000-ABC.json".
+pub fn is_conflict_copy(name: &str) -> bool {
+    let lower = name.to_lowercase();
+    if lower.contains("conflict") {
+        return true;
+    }
+    lower.starts_with("state") && lower.ends_with(".json") && lower != STATE_FILE && !lower.ends_with(".tmp")
+}
+
 fn new_id(prefix: &str, n: usize) -> String {
     format!("{prefix}-{}-{n}", now_ms())
 }
@@ -270,6 +292,8 @@ pub struct Workspace {
     root: PathBuf,
     /// The key, when the company database is encrypted and unlocked (PRD X9).
     lock: Option<crate::crypt::Lock>,
+    /// The name of the person at this computer, when the company is shared (PRD D9).
+    seat: Option<String>,
 }
 
 /// One company as the City view shows it (PRD T13): no records, only counts.
@@ -304,7 +328,67 @@ impl Workspace {
     }
 
     pub fn open(root: PathBuf) -> Self {
-        Self { root, lock: None }
+        Self { root, lock: None, seat: None }
+    }
+
+    /// Who works at this computer. Their activity goes to a log of their own,
+    /// so two computers syncing the folder never write the same file.
+    pub fn with_seat(mut self, seat: Option<String>) -> Self {
+        self.seat = seat.filter(|s| !s.trim().is_empty());
+        self
+    }
+
+    fn events_path(&self) -> PathBuf {
+        match &self.seat {
+            Some(name) => self.data(&format!("events-{}.jsonl", slug(name))),
+            None => self.data(EVENTS_FILE),
+        }
+    }
+
+    /// Every activity log in a folder: the shared one and one per teammate.
+    /// Copies a sync service made of a log are read too; lines are merged by id.
+    fn event_files(dir: &Path) -> Vec<PathBuf> {
+        let mut files: Vec<PathBuf> = fs::read_dir(dir)
+            .map(|r| {
+                r.flatten()
+                    .map(|e| e.path())
+                    .filter(|p| p.is_file() && p.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.starts_with("events") && n.ends_with(".jsonl")))
+                    .collect()
+            })
+            .unwrap_or_default();
+        files.sort();
+        files
+    }
+
+    /// A fingerprint of the records on disk: it changes when anyone saves.
+    pub fn stamp(&self) -> String {
+        let mut parts = vec![self.data(STATE_FILE), self.root.join("company.md")];
+        parts.extend(Self::event_files(&self.data_dir()));
+        parts
+            .iter()
+            .map(|p| {
+                let m = fs::metadata(p).ok();
+                let at = m.as_ref().and_then(|m| m.modified().ok()).and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_millis());
+                format!("{at}:{}", m.map_or(0, |m| m.len()))
+            })
+            .collect::<Vec<_>>()
+            .join(",")
+    }
+
+    /// Copies of the company state that a sync service (OneDrive, Dropbox,
+    /// Syncthing, Google Drive) made because two computers saved at once.
+    pub fn conflicts(&self) -> Vec<String> {
+        let mut out: Vec<String> = fs::read_dir(self.data_dir())
+            .map(|r| {
+                r.flatten()
+                    .filter_map(|e| e.file_name().to_str().map(str::to_owned))
+                    // Copies of an activity log are merged on read, so only state copies need the owner.
+                    .filter(|n| is_conflict_copy(n) && !n.starts_with("events"))
+                    .collect()
+            })
+            .unwrap_or_default();
+        out.sort();
+        out
     }
 
     pub fn with_lock(mut self, lock: Option<crate::crypt::Lock>) -> Self {
@@ -328,11 +412,12 @@ impl Workspace {
 
     /// Every file in .nexart that holds records, including backups.
     fn record_files(&self) -> Vec<PathBuf> {
-        let mut files = vec![self.data(STATE_FILE), self.data(EVENTS_FILE), self.data("usage.jsonl")];
+        let mut files = vec![self.data(STATE_FILE), self.data("usage.jsonl")];
+        files.extend(Self::event_files(&self.data_dir()));
         if let Ok(days) = fs::read_dir(self.data_dir().join(BACKUP_DIR)) {
             for day in days.flatten() {
                 files.push(day.path().join(STATE_FILE));
-                files.push(day.path().join(EVENTS_FILE));
+                files.extend(Self::event_files(&day.path()));
             }
         }
         files
@@ -436,6 +521,7 @@ impl Workspace {
                 action: a.action,
                 kind: a.kind,
                 auto: false,
+                decided_by: None,
             })
             .collect::<Vec<_>>();
 
@@ -475,7 +561,11 @@ impl Workspace {
             return;
         }
         let _ = fs::copy(self.data(STATE_FILE), dir.join(STATE_FILE));
-        let _ = fs::copy(self.data(EVENTS_FILE), dir.join(EVENTS_FILE));
+        for f in Self::event_files(&self.data_dir()) {
+            if let Some(name) = f.file_name() {
+                let _ = fs::copy(&f, dir.join(name));
+            }
+        }
         let _ = fs::copy(self.root.join("company.md"), dir.join("company.md"));
         let mut days = self.backups();
         while days.len() > BACKUPS_KEPT {
@@ -502,9 +592,11 @@ impl Workspace {
         }
         let keep = self.data_dir().join(BACKUP_DIR).join(format!("before-restore-{}", now_ms()));
         fs::create_dir_all(&keep).map_err(err)?;
-        for f in [STATE_FILE, EVENTS_FILE] {
-            if self.data(f).exists() {
-                fs::copy(self.data(f), keep.join(f)).map_err(err)?;
+        let mut now = vec![self.data(STATE_FILE)];
+        now.extend(Self::event_files(&self.data_dir()));
+        for f in now.iter().filter(|f| f.exists()) {
+            if let Some(name) = f.file_name() {
+                fs::copy(f, keep.join(name)).map_err(err)?;
             }
         }
         // Check it opens and parses before replacing anything.
@@ -513,8 +605,10 @@ impl Workspace {
         let tmp = self.data(STATE_FILE).with_extension("json.tmp");
         crate::crypt::write_text(&tmp, &text, self.lock())?;
         fs::rename(&tmp, self.data(STATE_FILE)).map_err(err)?;
-        if src.join(EVENTS_FILE).is_file() {
-            fs::copy(src.join(EVENTS_FILE), self.data(EVENTS_FILE)).map_err(err)?;
+        for f in Self::event_files(&src) {
+            if let Some(name) = f.file_name() {
+                fs::copy(&f, self.data_dir().join(name)).map_err(err)?;
+            }
         }
         self.append_event("restored", None, "A backup was put back")
     }
@@ -558,27 +652,38 @@ impl Workspace {
 
     pub fn append_event(&self, kind: &str, department_id: Option<&str>, summary: &str) -> Result<(), String> {
         let event = Event {
-            id: new_id("evt", 0),
+            id: match &self.seat {
+                Some(name) => format!("evt-{}-{}", now_ms(), slug(name)),
+                None => new_id("evt", 0),
+            },
             at: now_ms(),
             kind: kind.into(),
             department_id: department_id.map(str::to_owned),
             summary: summary.into(),
+            by: self.seat.clone(),
         };
         let line = serde_json::to_string(&event).map_err(err)?;
-        crate::crypt::append_line(&self.data(EVENTS_FILE), &line, self.lock())
+        crate::crypt::append_line(&self.events_path(), &line, self.lock())
     }
 
-    /// The whole activity log, for the export (PRD 14.5).
+    /// The whole activity log, for the export (PRD 14.5): every teammate's
+    /// log merged in time order. A torn last line after a crash is skipped.
     pub fn read_all_events(&self) -> Result<Vec<Event>, String> {
-        Ok(crate::crypt::read_lines(&self.data(EVENTS_FILE), self.lock()).iter().filter_map(|l| serde_json::from_str(l).ok()).collect())
+        // A sync service's copy of a log repeats its lines: a line already
+        // read from an earlier file is skipped, but repeats inside one file stay.
+        let mut seen = std::collections::HashSet::new();
+        let mut events = Vec::new();
+        for file in Self::event_files(&self.data_dir()) {
+            let lines: Vec<String> = crate::crypt::read_lines(&file, self.lock()).into_iter().filter(|l| !seen.contains(l)).collect();
+            events.extend(lines.iter().filter_map(|l| serde_json::from_str::<Event>(l).ok()));
+            seen.extend(lines);
+        }
+        events.sort_by_key(|e| e.at);
+        Ok(events)
     }
 
     pub fn read_events(&self) -> Result<Vec<Event>, String> {
-        // A torn last line after a crash is skipped, not fatal.
-        let mut events: Vec<Event> = crate::crypt::read_lines(&self.data(EVENTS_FILE), self.lock())
-            .iter()
-            .filter_map(|l| serde_json::from_str(l).ok())
-            .collect();
+        let mut events = self.read_all_events()?;
         if events.len() > SNAPSHOT_EVENTS {
             events.drain(..events.len() - SNAPSHOT_EVENTS);
         }
@@ -592,6 +697,8 @@ impl Workspace {
             memory: state_memory(self)?,
             state: self.load_state()?,
             events: self.read_events()?,
+            stamp: self.stamp(),
+            conflicts: self.conflicts(),
         })
     }
 
@@ -623,6 +730,7 @@ impl Workspace {
             action: a.action,
             kind: a.kind,
             auto: false,
+            decided_by: None,
         };
         let (dept, title) = (approval.department_id.clone(), approval.title.clone());
         let id = approval.id.clone();
@@ -668,6 +776,7 @@ impl Workspace {
         }
         approval.decided_at = Some(now_ms());
         approval.auto = auto;
+        approval.decided_by = if auto { None } else { self.seat.clone() };
         let dept = approval.department_id.clone();
         let title = approval.title.clone();
 
@@ -953,6 +1062,47 @@ mod tests {
 
         // A decided item cannot be decided again.
         assert!(ws.decide(&id, false, None).is_err());
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn teammates_write_their_own_logs_and_see_each_other() {
+        let root = temp_root("seats");
+        Workspace::create(root.clone(), sample()).unwrap();
+        let amira = Workspace::open(root.clone()).with_seat(Some("Amira".into()));
+        let sami = Workspace::open(root.clone()).with_seat(Some("Sami".into()));
+        let before = amira.stamp();
+        amira.append_event("checkin", None, "Amira checked in").unwrap();
+        sami.append_event("checkin", None, "Sami checked in").unwrap();
+        assert!(root.join(".nexart/events-amira.jsonl").is_file());
+        assert!(root.join(".nexart/events-sami.jsonl").is_file());
+        assert_ne!(amira.stamp(), before);
+        // Both computers see the same merged log, each line with its author.
+        let by: Vec<_> = sami.read_events().unwrap().into_iter().filter(|e| e.kind == "checkin").map(|e| e.by).collect();
+        assert_eq!(by, [Some("Amira".to_string()), Some("Sami".to_string())]);
+        // A sync service's copy of a log is merged without doubles.
+        fs::copy(root.join(".nexart/events-sami.jsonl"), root.join(".nexart/events-sami-LAPTOP.jsonl")).unwrap();
+        assert_eq!(amira.read_events().unwrap().iter().filter(|e| e.kind == "checkin").count(), 2);
+        // Decisions carry who made them.
+        let id = sami.load_state().unwrap().approvals[0].id.clone();
+        sami.decide(&id, false, None).unwrap();
+        assert_eq!(amira.load_state().unwrap().approvals[0].decided_by.as_deref(), Some("Sami"));
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn sync_conflict_copies_are_found() {
+        for name in ["state-LAPTOP.json", "state (Sami's conflicted copy 2026-12-25).json", "state.sync-conflict-20261225-101010-ABCD.json", "events.sync-conflict-1.jsonl"] {
+            assert!(is_conflict_copy(name), "{name}");
+        }
+        for name in ["state.json", "state.json.tmp", "events-sami.jsonl", "usage.jsonl", "lock.json"] {
+            assert!(!is_conflict_copy(name), "{name}");
+        }
+        let root = temp_root("conflict");
+        let ws = Workspace::create(root.clone(), sample()).unwrap();
+        assert!(ws.snapshot().unwrap().conflicts.is_empty());
+        fs::write(root.join(".nexart/state-LAPTOP.json"), "{}").unwrap();
+        assert_eq!(ws.snapshot().unwrap().conflicts, ["state-LAPTOP.json"]);
         fs::remove_dir_all(root).unwrap();
     }
 

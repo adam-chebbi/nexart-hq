@@ -13,6 +13,9 @@
     "skills": "node scripts/build-skills.mjs",
     "licenses": "node scripts/check-licenses.mjs",
     "store": "node scripts/build-store.mjs",
+    "bench": "node scripts/bench.mjs",
+    "bench:update": "node scripts/bench.mjs update",
+    "bench:quality": "node scripts/bench.mjs quality",
     "verify": "pnpm check && pnpm test && pnpm run licenses && node scripts/build-store.mjs --check && cd src-tauri && cargo test && cargo clippy --all-targets -- -D warnings"
   },
   "dependencies": {

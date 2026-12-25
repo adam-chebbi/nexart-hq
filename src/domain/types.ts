@@ -113,6 +113,8 @@ export interface Approval {
   kind?: string | null;
   /** Filed by the floor's own allowance (level 3), not by a click. */
   auto?: boolean;
+  /** The teammate who decided, when seats are named (PRD D9). */
+  decidedBy?: string | null;
 }
 
 export type NewApproval = Pick<Approval, "departmentId" | "title" | "reason" | "affects" | "content" | "canUndo"> & { source?: AiSource | null; action?: ToolAction | null; kind?: string | null };
@@ -157,9 +159,12 @@ export interface CompanyEvent {
     | "task_changed"
     | "person_changed"
     | "checkin"
-    | "comment_replied";
+    | "comment_replied"
+    | "seat_named";
   departmentId: DepartmentId | null;
   summary: string;
+  /** The teammate whose computer did it (PRD D9). */
+  by?: string | null;
 }
 
 export interface Snapshot {
@@ -181,6 +186,10 @@ export interface Snapshot {
   events: CompanyEvent[];
   /** Each floor's memory.md, one line per item (PRD 10.3). */
   memory?: Record<string, string[]>;
+  /** Changes when any record changes on disk (PRD D9). */
+  stamp?: string;
+  /** Second copies a sync service kept after two computers saved at once. */
+  conflicts?: string[];
 }
 
 export interface NewCompany {

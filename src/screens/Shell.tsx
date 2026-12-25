@@ -27,6 +27,7 @@ import { TodayScreen } from "./Today";
 import { TowerScreen } from "./TowerScreen";
 import { WorkScreen } from "./Work";
 import { PeopleScreen } from "./People";
+import { ConflictBanner, useTeamSync } from "./Team";
 import { SHORTCUTS } from "./shortcuts";
 
 
@@ -72,6 +73,7 @@ function typing(e: KeyboardEvent) {
 export function Shell() {
   const { snapshot, screen, go, error, clearError, ask, ai, stopAi, aiSetup } = useStore();
   useCompanion();
+  useTeamSync();
   const [palette, setPalette] = useState(false);
   const [keys, setKeys] = useState(false);
   const sidebar = useSidebar();
@@ -186,6 +188,7 @@ export function Shell() {
 
       <main className="main" id="main">
         <PlaceBar place={place} screen={screen} counts={counts} />
+        <ConflictBanner />
         <ErrorBoundary key={screen}>
           {screen === "tower" && <TowerScreen />}
           {screen === "today" && <TodayScreen />}
