@@ -206,3 +206,62 @@
 .media-caption .field {
   width: 100%;
 }
+
+/* Comments inbox (PRD M8) and results (M9) */
+.social-inbox,
+.social-results {
+  display: grid;
+  gap: var(--space-4);
+}
+.social-inbox .week-bar p {
+  margin: 0;
+  max-width: 60ch;
+}
+.comment-list {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+}
+.comment {
+  display: grid;
+  gap: var(--space-2);
+}
+.comment-text {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.comment-reply {
+  display: grid;
+  gap: var(--space-2);
+}
+.results-total {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
+  gap: var(--space-3);
+}
+.results-total > div {
+  display: grid;
+  gap: 2px;
+}
+.results-total strong {
+  font-size: var(--text-xl, 1.25rem);
+}
+.results-total > p {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+.results-post {
+  display: grid;
+  gap: var(--space-3);
+}
+.results-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+.results-table {
+  width: 100%;
+}

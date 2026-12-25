@@ -99,7 +99,7 @@ So:
 | M4 | P0 | Done | Approve per post or the whole week. |
 | M5 | P0 | Done | Media library in `<company>/media`. Pictures are resized to square, portrait, story and link sizes. Alt text for images and SRT subtitles for videos. Posts attach files (`media.rs`, `Media.tsx`). Direct publishing sends text only. |
 | M6 | P1 | Done | Bluesky and Mastodon, direct. |
-| M7–M9 | P1 | Open | More direct networks, a comments inbox, results. |
+| M7–M9 | P1 | Done | M7: direct publishing to a Facebook Page, Threads, LinkedIn, Pinterest (with a picture), a Telegram channel and a Discord channel, with access the owner creates and pastes in (`social_net.rs`); every field is checked so it cannot redirect a request. Instagram, X and TikTok stay assisted, with the reason shown. M8: one Comments tab for Bluesky, Mastodon, Facebook and Threads; the AI drafts a reply, the owner edits it and confirms the exact text before it is sent. M9: a Results tab with likes, shares, comments and views per network; numbers a network does not give say "not available" and are left out of totals. |
 | M10 | P0 | Done | Direct and Assisted labels. |
 | M11 | P1 Pro | Done | One company folder per brand. |
 | M12 | P0 | Done | No such features exist. |
@@ -115,9 +115,9 @@ So:
 | S5 | P0 | Done | Scan before install (`skills.rs`). |
 | S6 | P0 | Done | "What changed in version X" on updates, and Back to version Y. |
 | S7 | P0 | Done | Starter set in the installer. |
-| S8 | P1 | Open | Skill builder. |
+| S8 | P1 | Done | Skills → Make a skill: plain questions (when, steps, result, never) become a SKILL.md in the store format (`domain/skillBuilder.ts`), checked with the same risk scan; try it on a real request, save it to the company (`skill_create`, scanned again in Rust), export the file, or edit it later. |
 | S9 | P1 | Done | Install from a link, with warnings. |
-| S10 | P1 | Open | Community review. |
+| S10 | P1 | Done | "Offer it to the community" opens a pre-filled GitHub issue (nothing is sent by the app). A maintainer checks it with `scripts/review-skill.mjs` and the human checklist in `docs/SKILL-REVIEW.md`; `--accept` adds it to `store/skills`, and `pnpm store` signs it like every store skill. |
 
 ## AI (13)
 

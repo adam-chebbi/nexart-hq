@@ -11,6 +11,7 @@ mod saver;
 mod site;
 mod skills;
 mod social;
+mod social_net;
 mod team;
 mod store;
 mod tray;
@@ -624,7 +625,7 @@ fn social_mark_published(app: AppHandle, id: String, network: String) -> Result<
     if post.status != social::PostStatus::Approved {
         return Err("Approve the post first.".into());
     }
-    mark_published(&app, &id, &network, social::Published { at: workspace::now_ms(), how: "assisted".into(), url: None })
+    mark_published(&app, &id, &network, social::Published { at: workspace::now_ms(), how: "assisted".into(), url: None, remote: None })
 }
 
 /// Direct publishing (Bluesky, Mastodon), only for an approved post.
@@ -635,8 +636,86 @@ async fn social_publish(app: AppHandle, ai_state: State<'_, AiState>, id: String
     }
     let ws = require(&app)?;
     let post = ws.load_state()?.posts.into_iter().find(|p| p.id == id).ok_or("That post is not there.")?;
-    let record = social::publish(&ai_state.http, &post, &network, workspace::now_ms()).await?;
+    let record = social::publish(&ai_state.http, ws.root(), &post, &network, workspace::now_ms()).await?;
     mark_published(&app, &id, &network, record)
+}
+
+/// Networks whose comments the app can list for the owner's own posts (PRD M8).
+const COMMENT_NETWORKS: [&str; 4] = ["bluesky", "mastodon", "facebook", "threads"];
+
+#[derive(serde::Serialize)]
+struct SocialInbox {
+    comments: Vec<social_net::Comment>,
+    /// Plain notes for networks that could not be read this time.
+    notes: Vec<String>,
+}
+
+/// One inbox for comments on posts the app published directly (PRD M8).
+#[tauri::command]
+async fn social_comments(app: AppHandle, ai_state: State<'_, AiState>) -> Result<SocialInbox, String> {
+    let ws = require(&app)?;
+    let mut posts = ws.load_state()?.posts;
+    posts.sort_by_key(|p| std::cmp::Reverse(p.published.values().map(|x| x.at).max().unwrap_or(0)));
+    let (mut comments, mut notes) = (vec![], vec![]);
+    for post in posts.iter().take(30) {
+        for (net, done) in &post.published {
+            let Some(remote) = done.remote.as_deref().filter(|_| done.how == "direct" && COMMENT_NETWORKS.contains(&net.as_str())) else { continue };
+            let name = social::network(net).map(|n| n.name).unwrap_or("A network");
+            let Some(acc) = social::account(net)? else {
+                let note = format!("Connect {name} again to read its comments.");
+                if !notes.contains(&note) {
+                    notes.push(note);
+                }
+                continue;
+            };
+            match social_net::comments(&ai_state.http, &acc, net, &post.id, remote).await {
+                Ok(list) => comments.extend(list),
+                Err(e) => notes.push(format!("{name}: {e}")),
+            }
+        }
+    }
+    comments.sort_by(|a, b| b.at.cmp(&a.at));
+    Ok(SocialInbox { comments, notes })
+}
+
+/// Sends the owner's reply to a comment. Only from their Send click.
+#[tauri::command]
+async fn social_reply(app: AppHandle, ai_state: State<'_, AiState>, network: String, comment_id: String, text: String) -> Result<Option<String>, String> {
+    if ai_state.stopped.load(Ordering::SeqCst) {
+        return Err("Work is stopped. Press \"Resume AI\" first.".into());
+    }
+    let ws = require(&app)?;
+    let net = social::network(&network)?;
+    let acc = social::account(&network)?.ok_or_else(|| format!("Connect your {} account in the Social Desk first.", net.name))?;
+    let url = social_net::reply(&ai_state.http, &acc, &network, &comment_id, &text, workspace::now_ms()).await?;
+    ws.append_event("comment_replied", Some("marketing"), &format!("Replied to a comment on {}", net.name))?;
+    Ok(url)
+}
+
+#[derive(serde::Serialize)]
+struct SocialResults {
+    metrics: std::collections::BTreeMap<String, social_net::Metrics>,
+    notes: Vec<String>,
+}
+
+/// Results for one post, network by network (PRD M9). Missing numbers stay missing.
+#[tauri::command]
+async fn social_results(app: AppHandle, ai_state: State<'_, AiState>, id: String) -> Result<SocialResults, String> {
+    let ws = require(&app)?;
+    let post = ws.load_state()?.posts.into_iter().find(|p| p.id == id).ok_or("That post is not there.")?;
+    let (mut metrics, mut notes) = (std::collections::BTreeMap::new(), vec![]);
+    for (net, done) in &post.published {
+        let name = social::network(net).map(|n| n.name).unwrap_or("A network");
+        let got = match (done.remote.as_deref(), social::account(net)?) {
+            (Some(remote), Some(acc)) => social_net::results(&ai_state.http, &acc, net, remote).await.unwrap_or_else(|e| {
+                notes.push(format!("{name}: {e}"));
+                social_net::Metrics::default()
+            }),
+            _ => social_net::Metrics::default(),
+        };
+        metrics.insert(net.clone(), got);
+    }
+    Ok(SocialResults { metrics, notes })
 }
 
 #[tauri::command]
@@ -782,6 +861,43 @@ async fn skill_link_install(app: AppHandle, ai_state: State<'_, AiState>, url: S
         sha256: p.sha256.clone(),
     };
     let rec = skills::install_text(ws.root(), &entry, &p.text, workspace::now_ms(), "link", current.as_ref())?;
+    record_skill(&app, rec, current.is_some())
+}
+
+/// PRD S8: a skill the owner wrote in the builder. Same scan and install as
+/// any other text skill; it never replaces a skill that came from the store.
+#[tauri::command]
+fn skill_create(app: AppHandle, title: String, text: String, department: String) -> Result<Snapshot, String> {
+    let (name, description) = skills::frontmatter(&text);
+    let id = name.filter(|n| skills::valid_id(n)).ok_or("Give the skill a name made of small letters, numbers and dashes.")?;
+    if text.len() > 16 * 1024 {
+        return Err("A skill holds up to 16 KB of text. Make it shorter.".into());
+    }
+    let title = title.trim();
+    if title.is_empty() || title.chars().count() > 60 {
+        return Err("Give the skill a title of up to 60 characters.".into());
+    }
+    let ws = require(&app)?;
+    let st = ws.load_state()?;
+    if !st.departments.iter().any(|d| d.id == department) {
+        return Err("Choose a floor that is open in this company.".into());
+    }
+    let current = st.skills.into_iter().find(|s| s.id == id);
+    if current.as_ref().is_some_and(|c| c.source != "made here") {
+        return Err("A skill with this name came from the store. Choose another name.".into());
+    }
+    let entry = CatalogEntry {
+        id: id.clone(),
+        title: title.to_string(),
+        description: description.unwrap_or_default(),
+        department,
+        version: "made here".into(),
+        level: "text".into(),
+        author: "You".into(),
+        bytes: text.len() as u64,
+        sha256: skills::checksum(&text),
+    };
+    let rec = skills::install_text(ws.root(), &entry, &text, workspace::now_ms(), "made here", current.as_ref())?;
     record_skill(&app, rec, current.is_some())
 }
 
@@ -1579,9 +1695,9 @@ fn share_name(name: &str) -> Result<String, String> {
     let base = name.rsplit(['/', '\\']).next().unwrap_or("");
     let clean: String = base.chars().map(|c| if c.is_alphanumeric() || c == '.' || c == '-' || c == '_' { c } else { '-' }).take(100).collect();
     let clean = clean.trim_matches(['.', '-']).to_string();
-    let ok = [".png", ".webm", ".mp4", ".json"].iter().any(|e| clean.to_ascii_lowercase().ends_with(e));
+    let ok = [".png", ".webm", ".mp4", ".json", ".md"].iter().any(|e| clean.to_ascii_lowercase().ends_with(e));
     if clean.is_empty() || !ok {
-        return Err("Only pictures, videos and lobby cards can be saved here.".into());
+        return Err("Only pictures, videos, lobby cards and skills can be saved here.".into());
     }
     Ok(clean)
 }
@@ -1723,6 +1839,9 @@ pub fn run() {
             social_approve,
             social_mark_published,
             social_publish,
+            social_comments,
+            social_reply,
+            social_results,
             social_accounts,
             social_connect,
             social_disconnect,
@@ -1759,6 +1878,7 @@ pub fn run() {
             ai_transcribe,
             companies_list,
             share_save,
+            skill_create,
             company_switch,
             site_read,
             shortcut_set,
@@ -1784,6 +1904,7 @@ mod tests {
         assert_eq!(share_name("../My building.png").unwrap(), "My-building.png");
         assert_eq!(share_name("lina.nexart-lobby.json").unwrap(), "lina.nexart-lobby.json");
         assert!(share_name("run.exe").is_err());
+        assert_eq!(share_name("weekly-report.SKILL.md").unwrap(), "weekly-report.SKILL.md");
         assert!(share_name("...").is_err());
     }
 }

@@ -4,12 +4,11 @@
 //! - Nothing is published without approval, and editing an approved post
 //!   puts it back to draft, so the approval is always for the final text (M4).
 //! - Assisted publishing for every network: the app opens the network's own
-//!   page and the user presses Publish (M3). Direct publishing only where it
-//!   is free and allowed: Bluesky and Mastodon (M6).
+//!   page and the user presses Publish (M3). Direct publishing where the owner
+//!   can give their own access for free (M6, M7): see `social_net`.
 //! - Never fake clicks, shared passwords or hidden browsers.
 
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
 pub struct Network {
@@ -22,13 +21,16 @@ pub struct Network {
 // Keep in sync with src/domain/social.ts.
 pub const NETWORKS: &[Network] = &[
     Network { id: "instagram", name: "Instagram", limit: 2200, direct: false },
-    Network { id: "facebook", name: "Facebook", limit: 63206, direct: false },
-    Network { id: "linkedin", name: "LinkedIn", limit: 3000, direct: false },
+    Network { id: "facebook", name: "Facebook", limit: 63206, direct: true },
+    Network { id: "linkedin", name: "LinkedIn", limit: 3000, direct: true },
     Network { id: "x", name: "X", limit: 280, direct: false },
-    Network { id: "threads", name: "Threads", limit: 500, direct: false },
+    Network { id: "threads", name: "Threads", limit: 500, direct: true },
     Network { id: "tiktok", name: "TikTok", limit: 2200, direct: false },
     Network { id: "bluesky", name: "Bluesky", limit: 300, direct: true },
     Network { id: "mastodon", name: "Mastodon", limit: 500, direct: true },
+    Network { id: "pinterest", name: "Pinterest", limit: 800, direct: true },
+    Network { id: "telegram", name: "Telegram", limit: 4096, direct: true },
+    Network { id: "discord", name: "Discord", limit: 2000, direct: true },
 ];
 
 pub fn network(id: &str) -> Result<&'static Network, String> {
@@ -49,6 +51,9 @@ pub struct Published {
     /// "direct" or "assisted".
     pub how: String,
     pub url: Option<String>,
+    /// The network's own id for the post, to read comments and results (M8, M9).
+    #[serde(default)]
+    pub remote: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -152,11 +157,11 @@ pub fn rfc3339(ms: u64) -> String {
 const VAULT_SERVICE: &str = "Nexart HQ";
 
 #[derive(Serialize, Deserialize)]
-struct Account {
-    /// Bluesky handle, or Mastodon server address.
-    who: String,
-    /// Bluesky app password, or Mastodon access token.
-    secret: String,
+pub struct Account {
+    /// Who or where: a handle, a server, a Page, board or chat id, an author URN.
+    pub who: String,
+    /// An app password, an access token, a bot token or a webhook address.
+    pub secret: String,
 }
 
 fn entry(network: &str) -> Result<keyring::Entry, String> {
@@ -169,14 +174,37 @@ pub fn connect(network_id: &str, who: &str, secret: &str) -> Result<(), String> 
         return Err(format!("{} is published with assistance; no account is needed.", net.name));
     }
     let who = who.trim().trim_end_matches('/').to_string();
-    if who.is_empty() || secret.trim().is_empty() {
+    let secret = secret.trim();
+    if who.is_empty() || secret.is_empty() {
         return Err("Fill in both fields.".into());
     }
-    if network_id == "mastodon" && !who.starts_with("https://") {
-        return Err("Write the Mastodon server address, starting with https://".into());
-    }
-    let text = serde_json::to_string(&Account { who, secret: secret.trim().into() }).map_err(|e| e.to_string())?;
+    check_account(network_id, &who, secret)?;
+    let text = serde_json::to_string(&Account { who, secret: secret.into() }).map_err(|e| e.to_string())?;
     entry(network_id)?.set_password(&text).map_err(|e| e.to_string())
+}
+
+/// Each field is checked so nothing typed can change where a request goes.
+pub fn check_account(network_id: &str, who: &str, secret: &str) -> Result<(), String> {
+    let digits = |s: &str| !s.is_empty() && s.chars().all(|c| c.is_ascii_digit());
+    let token = |s: &str| s.chars().all(|c| c.is_ascii_alphanumeric() || "-_.~+/=:".contains(c));
+    match network_id {
+        "mastodon" if !who.starts_with("https://") || who.contains(['?', '#', ' ']) => Err("Write the Mastodon server address, starting with https://".into()),
+        "facebook" if !digits(who) => Err("Write the Page ID: a number, found in the Page's About section.".into()),
+        "threads" if who != "me" && !digits(who) => Err("Write me, or your Threads user ID.".into()),
+        "linkedin" if !(who.starts_with("urn:li:person:") || who.starts_with("urn:li:organization:")) => Err("Write the author as urn:li:person:… or urn:li:organization:…".into()),
+        "pinterest" if !digits(who) => Err("Write the board ID: a number.".into()),
+        "telegram" if !(digits(who.trim_start_matches('-')) || (who.starts_with('@') && who.len() > 5 && who[1..].chars().all(|c| c.is_ascii_alphanumeric() || c == '_'))) => {
+            Err("Write the channel as @name, or its chat ID.".into())
+        }
+        "telegram" if !secret.split_once(':').is_some_and(|(a, b)| digits(a) && !b.is_empty() && b.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')) => {
+            Err("That does not look like a bot token from @BotFather.".into())
+        }
+        "discord" if !(secret.starts_with("https://discord.com/api/webhooks/") || secret.starts_with("https://discordapp.com/api/webhooks/")) || secret.contains(['?', '#', ' ']) => {
+            Err("Paste the webhook address from the channel's Integrations settings.".into())
+        }
+        "facebook" | "threads" | "linkedin" | "pinterest" if !token(secret) => Err("That access token has characters a token never has.".into()),
+        _ => Ok(()),
+    }
 }
 
 pub fn disconnect(network_id: &str) -> Result<(), String> {
@@ -186,7 +214,7 @@ pub fn disconnect(network_id: &str) -> Result<(), String> {
     }
 }
 
-fn account(network_id: &str) -> Result<Option<Account>, String> {
+pub fn account(network_id: &str) -> Result<Option<Account>, String> {
     match entry(network_id)?.get_password() {
         Ok(t) => Ok(serde_json::from_str(&t).ok()),
         Err(keyring::Error::NoEntry) => Ok(None),
@@ -205,68 +233,8 @@ pub fn accounts() -> BTreeMap<String, String> {
 
 // ---------- direct publishing ----------
 
-fn message(body: &Value) -> String {
-    body.get("message").or_else(|| body.get("error")).and_then(Value::as_str).unwrap_or("").chars().take(200).collect()
-}
-
-async fn bluesky(http: &reqwest::Client, acc: &Account, text: &str, now: u64) -> Result<Option<String>, String> {
-    let base = "https://bsky.social/xrpc";
-    let res = http
-        .post(format!("{base}/com.atproto.server.createSession"))
-        .json(&json!({ "identifier": acc.who, "password": acc.secret }))
-        .send()
-        .await
-        .map_err(|_| "Could not reach Bluesky.".to_string())?;
-    let status = res.status();
-    let session: Value = res.json().await.unwrap_or(Value::Null);
-    if !status.is_success() {
-        return Err(format!("Bluesky refused the login. Check the handle and the app password. {}", message(&session)));
-    }
-    let jwt = session.get("accessJwt").and_then(Value::as_str).ok_or("Bluesky sent no session.")?;
-    let did = session.get("did").and_then(Value::as_str).ok_or("Bluesky sent no account id.")?;
-    let handle = session.get("handle").and_then(Value::as_str).unwrap_or(&acc.who).to_string();
-    let res = http
-        .post(format!("{base}/com.atproto.repo.createRecord"))
-        .bearer_auth(jwt)
-        .json(&json!({
-            "repo": did,
-            "collection": "app.bsky.feed.post",
-            "record": { "$type": "app.bsky.feed.post", "text": text, "createdAt": rfc3339(now) }
-        }))
-        .send()
-        .await
-        .map_err(|_| "Could not reach Bluesky.".to_string())?;
-    let status = res.status();
-    let body: Value = res.json().await.unwrap_or(Value::Null);
-    if !status.is_success() {
-        return Err(format!("Bluesky did not publish the post. {}", message(&body)));
-    }
-    let rkey = body.get("uri").and_then(Value::as_str).and_then(|u| u.rsplit('/').next()).map(str::to_string);
-    Ok(rkey.map(|k| format!("https://bsky.app/profile/{handle}/post/{k}")))
-}
-
-async fn mastodon(http: &reqwest::Client, acc: &Account, text: &str, idempotency: &str) -> Result<Option<String>, String> {
-    let res = http
-        .post(format!("{}/api/v1/statuses", acc.who))
-        .bearer_auth(&acc.secret)
-        .header("Idempotency-Key", idempotency)
-        .json(&json!({ "status": text, "visibility": "public" }))
-        .send()
-        .await
-        .map_err(|_| format!("Could not reach {}.", acc.who))?;
-    let status = res.status();
-    let body: Value = res.json().await.unwrap_or(Value::Null);
-    if !status.is_success() {
-        return Err(match status.as_u16() {
-            401 | 403 => "Mastodon refused the access token. It needs the write:statuses permission.".into(),
-            _ => format!("Mastodon did not publish the post. {}", message(&body)),
-        });
-    }
-    Ok(body.get("url").and_then(Value::as_str).map(str::to_string))
-}
-
 /// Publishes an approved post to one direct network.
-pub async fn publish(http: &reqwest::Client, post: &Post, network_id: &str, now: u64) -> Result<Published, String> {
+pub async fn publish(http: &reqwest::Client, root: &std::path::Path, post: &Post, network_id: &str, now: u64) -> Result<Published, String> {
     let net = network(network_id)?;
     if post.status != PostStatus::Approved {
         return Err("Approve the post first. Nothing is published without your approval.".into());
@@ -282,12 +250,11 @@ pub async fn publish(http: &reqwest::Client, post: &Post, network_id: &str, now:
         return Err(format!("The {} text is longer than {} characters.", net.name, net.limit));
     }
     let acc = account(network_id)?.ok_or_else(|| format!("Connect your {} account in the Social Desk first.", net.name))?;
-    let url = match network_id {
-        "bluesky" => bluesky(http, &acc, text, now).await?,
-        "mastodon" => mastodon(http, &acc, text, &format!("{}-{network_id}", post.id)).await?,
-        _ => return Err(format!("{} is published with assistance: open it and press Publish there.", net.name)),
-    };
-    Ok(Published { at: now, how: "direct".into(), url })
+    if !net.direct {
+        return Err(format!("{} is published with assistance: open it and press Publish there.", net.name));
+    }
+    let sent = crate::social_net::publish(http, root, post, network_id, &acc, text, now).await?;
+    Ok(Published { at: now, how: "direct".into(), url: sent.url, remote: sent.remote })
 }
 
 #[cfg(test)]
@@ -319,6 +286,20 @@ mod tests {
     }
 
     #[test]
+    fn account_fields_cannot_redirect_requests() {
+        assert!(check_account("telegram", "@lina_shop", "123456:ABC-def_1").is_ok());
+        assert!(check_account("telegram", "@lina", "123:abc").is_err(), "short channel names are not real");
+        assert!(check_account("telegram", "-1001234", "123/evil:x").is_err());
+        assert!(check_account("discord", "shop", "https://discord.com/api/webhooks/1/abc").is_ok());
+        assert!(check_account("discord", "shop", "https://evil.example/hook").is_err());
+        assert!(check_account("facebook", "1234567890", "EAAB...").is_ok());
+        assert!(check_account("facebook", "../me", "EAAB").is_err());
+        assert!(check_account("linkedin", "urn:li:person:abc", "AQV").is_ok());
+        assert!(check_account("threads", "me", "THQ 1").is_err());
+        assert!(check_account("mastodon", "http://x.social", "t").is_err());
+    }
+
+    #[test]
     fn dates_are_checked() {
         assert!(valid_date("2026-12-24"));
         assert!(!valid_date("24/12/2026"));
@@ -335,7 +316,7 @@ mod tests {
         let http = reqwest::Client::new();
         let mut p = post("hello");
         p.networks.push("bluesky".into());
-        let e = tauri::async_runtime::block_on(publish(&http, &p, "bluesky", 0)).unwrap_err();
+        let e = tauri::async_runtime::block_on(publish(&http, std::path::Path::new("."), &p, "bluesky", 0)).unwrap_err();
         assert!(e.contains("Approve"));
     }
 }

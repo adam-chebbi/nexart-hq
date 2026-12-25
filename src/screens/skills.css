@@ -135,3 +135,26 @@
 .over {
   color: var(--color-error);
 }
+
+/* Skill builder (PRD S8) */
+.skill-builder {
+  display: grid;
+  gap: var(--space-4);
+}
+.skill-builder > p {
+  margin: 0;
+}
+.builder-problems {
+  margin: 0;
+  padding-inline-start: var(--space-5);
+  color: var(--color-error);
+}
+.builder-text {
+  max-height: 20rem;
+  overflow: auto;
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-raised);
+  font-size: var(--text-sm);
+  white-space: pre-wrap;
+}

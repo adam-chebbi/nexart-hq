@@ -1,0 +1,27 @@
+name: Skill submission
+description: Offer a skill you made in Nexart HQ to the community store.
+title: "Skill: "
+labels: ["skill-submission"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you. A person reads every submission before it enters the store.
+        Accepted skills are signed like every store skill and published under CC0.
+  - type: textarea
+    id: skill
+    attributes:
+      label: The skill
+      description: Paste the SKILL.md exported from Nexart HQ (Skills → Make a skill → Export the file), or attach the file.
+      render: markdown
+    validations:
+      required: true
+  - type: checkboxes
+    id: promises
+    attributes:
+      label: Before you send
+      options:
+        - label: It contains no personal or client data.
+          required: true
+        - label: I wrote it, or have the right to share it, and agree to publish it under CC0.
+          required: true

@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { backend } from "../backend";
 import { systemPrompt } from "../domain/prompts";
-import { NETWORKS, adapt, isoDay, length, networkInfo, parseAdapted, shiftDay, textFor, weekOf } from "../domain/social";
+import { NETWORKS, adapt, isoDay, length, networkInfo, parseAdapted, publishesDirectly, shiftDay, textFor, weekOf } from "../domain/social";
+import { SocialComments, SocialResults } from "./SocialInbox";
 import type { NetworkId, Post, PostInput } from "../domain/types";
 import { fmtDate, t, tn, locale } from "../i18n";
 import { skillsFor, useStore } from "../store";
@@ -18,7 +19,7 @@ const blank = (date: string): PostInput => ({ title: "", text: "", variants: {},
 /** Social Desk (PRD 10.9): write once, adapt for each network, approve once. */
 export function SocialScreen() {
   const { snapshot, apply } = useStore();
-  const [tab, setTab] = useState<"calendar" | "media" | "accounts">("calendar");
+  const [tab, setTab] = useState<"calendar" | "media" | "comments" | "results" | "accounts">("calendar");
   const [day, setDay] = useState(today());
   const [editing, setEditing] = useState<PostInput | null>(null);
   const [note, setNote] = useState<string | null>(null);
@@ -46,13 +47,15 @@ export function SocialScreen() {
           <h1 className="title page-title">{t("Social Desk")}</h1>
           <p className="muted">{t("Write once, adapt for each network, approve once. Nothing is published without your approval.")}</p>
         </div>
-        <Tabs<"calendar" | "media" | "accounts">
+        <Tabs<"calendar" | "media" | "comments" | "results" | "accounts">
           label={t("Social Desk")}
           value={tab}
           onChange={setTab}
           items={[
             { id: "calendar", label: t("Calendar") },
             { id: "media", label: t("Media") },
+            { id: "comments", label: t("Comments") },
+            { id: "results", label: t("Results") },
             { id: "accounts", label: t("Accounts") },
           ]}
         />
@@ -62,6 +65,10 @@ export function SocialScreen() {
         <MediaLibrary />
       ) : tab === "accounts" ? (
         <Accounts accounts={accounts} onChange={setAccounts} />
+      ) : tab === "comments" ? (
+        <SocialComments accounts={accounts} />
+      ) : tab === "results" ? (
+        <SocialResults />
       ) : (
         <>
           <div className="week-bar">
@@ -248,9 +255,9 @@ function Editor({ initial, saved, accounts, onClose }: { initial: PostInput; sav
       <fieldset className="nets">
         <legend className="small">{t("Networks")}</legend>
         {NETWORKS.map((n) => (
-          <label key={n.id} className="check small" title={n.mode === "assisted" ? t(n.why) : t("The app publishes it for you after approval.")}>
+          <label key={n.id} className="check small" title={publishesDirectly(n, accounts) ? t("The app publishes it for you after approval.") : t(n.why)}>
             <input type="checkbox" checked={post.networks.includes(n.id)} onChange={() => toggle(n.id)} />
-            {n.name} <Pill tone={n.mode === "direct" ? "success" : "neutral"}>{n.mode === "direct" ? t("Direct") : t("Assisted")}</Pill>
+            {n.name} <Pill tone={publishesDirectly(n, accounts) ? "success" : "neutral"}>{publishesDirectly(n, accounts) ? t("Direct") : t("Assisted")}</Pill>
           </label>
         ))}
       </fieldset>
@@ -296,7 +303,7 @@ function Editor({ initial, saved, accounts, onClose }: { initial: PostInput; sav
                 </p>
               ) : approved ? (
                 <div className="variant-actions">
-                  {info.mode === "direct" && accounts[id] ? (
+                  {publishesDirectly(info, accounts) ? (
                     <button className="btn btn-primary btn-small" disabled={busy === id} onClick={() => void publish(id)}>
                       {busy === id ? t("Publishing…") : t("Publish now as {who}", { who: accounts[id]! })}
                     </button>
@@ -311,7 +318,7 @@ function Editor({ initial, saved, accounts, onClose }: { initial: PostInput; sav
                       {copied === id && <span className="small muted">{t("Copied. Paste it there and press Publish.")}</span>}
                     </>
                   )}
-                  {info.mode === "direct" && !accounts[id] && <span className="small muted">{t("Connect the account under Accounts to publish directly.")}</span>}
+                  {info.mode !== "assisted" && !accounts[id] && <span className="small muted">{t("Connect the account under Accounts to publish directly.")}</span>}
                 </div>
               ) : null}
             </div>
@@ -353,7 +360,7 @@ function Editor({ initial, saved, accounts, onClose }: { initial: PostInput; sav
 function Accounts({ accounts, onChange }: { accounts: Partial<Record<NetworkId, string>>; onChange(a: Partial<Record<NetworkId, string>>): void }) {
   return (
     <div className="accounts">
-      <p className="muted small">{t("Direct publishing is available where it is free and allowed. Passwords and tokens are kept in the system vault, never in files.")}</p>
+      <p className="muted small">{t("Direct publishing works with access you create yourself on each network, for free. Passwords and tokens are kept in the system vault, never in files.")}</p>
       <AccountForm
         id="bluesky"
         connected={accounts.bluesky}
@@ -368,7 +375,59 @@ function Accounts({ accounts, onChange }: { accounts: Partial<Record<NetworkId, 
         connected={accounts.mastodon}
         whoLabel={t("Server address (for example https://mastodon.social)")}
         secretLabel={t("Access token")}
-        help={t("In Mastodon: Preferences → Development → New application, with only the write:statuses permission. Copy its access token.")}
+        help={t("In Mastodon: Preferences → Development → New application, with the read:statuses and write:statuses permissions. Copy its access token.")}
+        onChange={onChange}
+      />
+      <AccountForm
+        id="facebook"
+        connected={accounts.facebook}
+        whoLabel={t("Page ID")}
+        secretLabel={t("Page access token")}
+        help={t("In Meta's Graph API Explorer, choose your Page and ask for pages_manage_posts and pages_read_engagement. A long-lived Page token keeps working for months.")}
+        helpUrl="https://developers.facebook.com/tools/explorer/"
+        onChange={onChange}
+      />
+      <AccountForm
+        id="threads"
+        connected={accounts.threads}
+        whoLabel={t("Threads user ID (or me)")}
+        secretLabel={t("Access token")}
+        help={t("Create a Threads app in Meta's developer tools with threads_basic, threads_content_publish, threads_read_replies and threads_manage_insights, then generate a token for your own account.")}
+        helpUrl="https://developers.facebook.com/docs/threads/get-started"
+        onChange={onChange}
+      />
+      <AccountForm
+        id="linkedin"
+        connected={accounts.linkedin}
+        whoLabel={t("Author (urn:li:person:… or urn:li:organization:…)")}
+        secretLabel={t("Access token")}
+        help={t("Create an app on LinkedIn's developer portal, add \"Share on LinkedIn\", and generate a token with w_member_social. Comments and results are not available from LinkedIn.")}
+        helpUrl="https://www.linkedin.com/developers/apps"
+        onChange={onChange}
+      />
+      <AccountForm
+        id="pinterest"
+        connected={accounts.pinterest}
+        whoLabel={t("Board ID")}
+        secretLabel={t("Access token")}
+        help={t("Create an app on Pinterest's developer site and generate a token with pins:write and boards:read. Each pin needs a picture from the media library.")}
+        helpUrl="https://developers.pinterest.com/apps/"
+        onChange={onChange}
+      />
+      <AccountForm
+        id="telegram"
+        connected={accounts.telegram}
+        whoLabel={t("Channel (@name or chat ID)")}
+        secretLabel={t("Bot token")}
+        help={t("Talk to @BotFather in Telegram to create a bot, then add the bot to your channel as an admin who can post.")}
+        onChange={onChange}
+      />
+      <AccountForm
+        id="discord"
+        connected={accounts.discord}
+        whoLabel={t("A name for this channel")}
+        secretLabel={t("Webhook address")}
+        help={t("In Discord: channel settings → Integrations → Webhooks → New webhook → Copy webhook URL.")}
         onChange={onChange}
       />
       <section className="card settings-block">

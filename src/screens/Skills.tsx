@@ -7,10 +7,11 @@ import { t } from "../i18n";
 import { floors, skillsFor, useStore } from "../store";
 import { Markdown } from "../ui/Markdown";
 import { Alert, Pill, Tabs } from "../design/kit";
+import { SkillBuilder } from "./SkillBuilder";
 
 // Known messages are translated; others (from providers or the system) are shown as they come.
 const message = (e: unknown) => t(e instanceof Error ? e.message : String(e));
-type Tab = "installed" | "store" | "link";
+type Tab = "installed" | "store" | "link" | "make";
 
 /**
  * Skills (PRD 12): what each floor knows how to do. The starter set ships
@@ -37,12 +38,14 @@ export function SkillsScreen() {
             { id: "installed", label: t("Installed"), count: n, tone: "quiet" },
             { id: "store", label: t("Skill Store") },
             { id: "link", label: t("From a link") },
+            { id: "make", label: t("Make a skill") },
           ]}
         />
       </header>
       {tab === "installed" && <Installed />}
       {tab === "store" && <Store />}
       {tab === "link" && <FromLink />}
+      {tab === "make" && <SkillBuilder />}
     </div>
   );
 }

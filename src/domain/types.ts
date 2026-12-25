@@ -156,7 +156,8 @@ export interface CompanyEvent {
     | "mail_sent"
     | "task_changed"
     | "person_changed"
-    | "checkin";
+    | "checkin"
+    | "comment_replied";
   departmentId: DepartmentId | null;
   summary: string;
 }
@@ -259,7 +260,7 @@ export interface UpdateInfo {
   date: string | null;
 }
 
-export type NetworkId = "instagram" | "facebook" | "linkedin" | "x" | "threads" | "tiktok" | "bluesky" | "mastodon";
+export type NetworkId = "instagram" | "facebook" | "linkedin" | "x" | "threads" | "tiktok" | "bluesky" | "mastodon" | "pinterest" | "telegram" | "discord";
 
 export interface Post {
   id: string;
@@ -271,7 +272,7 @@ export interface Post {
   date: string;
   time: string | null;
   status: "draft" | "approved";
-  published: Partial<Record<NetworkId, { at: number; how: "direct" | "assisted"; url: string | null }>>;
+  published: Partial<Record<NetworkId, { at: number; how: "direct" | "assisted"; url: string | null; remote?: string | null }>>;
   createdAt: number;
   /** Library files to attach, as media/<name> (PRD M5). */
   media?: string[];
@@ -428,4 +429,23 @@ export interface CompanySummary {
   floors: DepartmentId[];
   waiting: number;
   current: boolean;
+}
+
+/** A comment on one of the owner's posts (PRD M8). */
+export interface SocialComment {
+  network: NetworkId;
+  postId: string;
+  id: string;
+  author: string;
+  text: string;
+  at: string;
+  url: string | null;
+}
+
+/** Numbers a network gave for a post (PRD M9). null = not available. */
+export interface PostMetrics {
+  likes: number | null;
+  reposts: number | null;
+  replies: number | null;
+  views: number | null;
 }

@@ -36,6 +36,8 @@ import type {
   Snapshot,
   SiteText,
   CompanySummary,
+  SocialComment,
+  PostMetrics,
   UsageSummary,
 } from "../domain/types";
 import { alwaysAsks } from "../domain/departments";
@@ -129,6 +131,8 @@ export interface Backend {
   deleteEverything(typed: string): Promise<void>;
   skillsCatalog(): Promise<CatalogSkill[]>;
   skillInstall(id: string): Promise<Snapshot>;
+  /** PRD S8: saves a skill made in the builder into this company. */
+  skillCreate(title: string, text: string, department: DepartmentId): Promise<Snapshot>;
   skillRemove(id: string): Promise<Snapshot>;
   skillRead(id: string): Promise<string>;
   usage(): Promise<UsageSummary>;
@@ -165,6 +169,11 @@ export interface Backend {
   socialPublish(id: string, network: NetworkId): Promise<Snapshot>;
   socialAccounts(): Promise<Partial<Record<NetworkId, string>>>;
   socialConnect(network: NetworkId, who: string, secret: string): Promise<Partial<Record<NetworkId, string>>>;
+  /** PRD M8: comments on posts published directly, plus notes for networks that could not be read. */
+  socialComments(): Promise<{ comments: SocialComment[]; notes: string[] }>;
+  socialReply(network: NetworkId, commentId: string, text: string): Promise<string | null>;
+  /** PRD M9: numbers per network for one post; null means not available. */
+  socialResults(id: string): Promise<{ metrics: Partial<Record<NetworkId, PostMetrics>>; notes: string[] }>;
   socialDisconnect(network: NetworkId): Promise<Partial<Record<NetworkId, string>>>;
   clientsSearch(query: ClientQuery): Promise<Lead[]>;
   clientsSave(leads: Lead[]): Promise<Snapshot>;
@@ -256,6 +265,7 @@ const desktop: Backend = {
   deleteEverything: (typed) => invoke<void>("delete_everything", { typed }),
   skillsCatalog: () => invoke<CatalogSkill[]>("skills_catalog"),
   skillInstall: (id) => invoke<Snapshot>("skill_install", { id }),
+  skillCreate: (title, text, department) => invoke<Snapshot>("skill_create", { title, text, department }),
   skillRemove: (id) => invoke<Snapshot>("skill_remove", { id }),
   skillRead: (id) => invoke<string>("skill_read", { id }),
   usage: () => invoke<UsageSummary>("usage_summary"),
@@ -290,6 +300,9 @@ const desktop: Backend = {
   socialPublish: (id, network) => invoke<Snapshot>("social_publish", { id, network }),
   socialAccounts: () => invoke("social_accounts"),
   socialConnect: (network, who, secret) => invoke("social_connect", { network, who, secret }),
+  socialComments: () => invoke("social_comments"),
+  socialReply: (network, commentId, text) => invoke("social_reply", { network, commentId, text }),
+  socialResults: (id) => invoke("social_results", { id }),
   socialDisconnect: (network) => invoke("social_disconnect", { network }),
   clientsSearch: (query) => invoke<Lead[]>("clients_search", { query }),
   clientsSave: (leads) => invoke<Snapshot>("clients_save", { leads }),
@@ -564,6 +577,9 @@ function browserBackend(): Backend {
     async skillsCatalog() {
       return CATALOG;
     },
+    async skillCreate() {
+      throw new Error(DESKTOP_ONLY_FEATURE);
+    },
     async skillInstall(id) {
       const m = need();
       const c = CATALOG.find((x) => x.id === id);
@@ -706,6 +722,17 @@ function browserBackend(): Backend {
     },
     async socialConnect() {
       throw new Error(DESKTOP_ONLY_FEATURE);
+    },
+    async socialComments() {
+      return { comments: [], notes: [] };
+    },
+    async socialReply() {
+      throw new Error(DESKTOP_ONLY_FEATURE);
+    },
+    async socialResults(id) {
+      const post = memory?.state.posts?.find((p) => p.id === id);
+      const empty = { likes: null, reposts: null, replies: null, views: null };
+      return { metrics: Object.fromEntries(Object.keys(post?.published ?? {}).map((n) => [n, empty])), notes: [] };
     },
     async socialDisconnect() {
       return {};
