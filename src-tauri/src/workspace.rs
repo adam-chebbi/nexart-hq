@@ -57,6 +57,9 @@ pub struct Department {
     /// computer; {"provider","model"} picks one; absent means the company's choice.
     #[serde(default)]
     pub ai: Option<Value>,
+    /// This floor's own 30-day token budget (PRD K2), on top of the company's.
+    #[serde(default)]
+    pub budget: Option<i64>,
 }
 
 fn first_level() -> u8 {
@@ -65,7 +68,7 @@ fn first_level() -> u8 {
 
 impl Default for Department {
     fn default() -> Self {
-        Self { id: String::new(), name: String::new(), lead: String::new(), charter: String::new(), paused: false, trust: 1, allow: vec![], rank: None, spec: None, ai: None }
+        Self { id: String::new(), name: String::new(), lead: String::new(), charter: String::new(), paused: false, trust: 1, allow: vec![], rank: None, spec: None, ai: None, budget: None }
     }
 }
 
@@ -80,6 +83,9 @@ pub struct FloorPatch {
     /// Null clears the floor's own AI choice.
     #[serde(default, deserialize_with = "some_value")]
     pub ai: Option<Value>,
+    /// Tokens per 30 days; null or 0 removes the floor's own budget.
+    #[serde(default, deserialize_with = "some_value")]
+    pub budget: Option<Value>,
 }
 
 /// Tells "absent" (None) from an explicit null (Some(Null)).
@@ -761,6 +767,19 @@ impl Workspace {
                 },
             });
         }
+        if let Some(b) = patch.budget {
+            let tokens = b.as_i64().filter(|n| *n > 0);
+            if !b.is_null() && b.as_i64().is_none_or(|n| n < 0) {
+                return Err("A budget is a whole number of tokens.".into());
+            }
+            if tokens != floor.budget {
+                floor.budget = tokens;
+                said.push(match tokens {
+                    Some(n) => format!("budget {n} tokens per 30 days"),
+                    None => "no budget of its own".into(),
+                });
+            }
+        }
         let name = floor.name.clone();
         self.save_state(&state)?;
         if said.is_empty() {
@@ -784,6 +803,11 @@ impl Workspace {
             write(&self.root.join("company.md"), &b)?;
         }
         self.append_event("company_changed", None, "The company answers and brief were updated")
+    }
+
+    /// The floor's own 30-day token budget, if the owner set one (PRD K2).
+    pub fn floor_budget(&self, id: &str) -> Option<(String, i64)> {
+        self.load_state().ok().and_then(|s| s.departments.into_iter().find(|d| d.id == id)).and_then(|d| d.budget.map(|b| (d.name, b)))
     }
 
     /// True when the owner chose to keep this floor's work off every AI provider.
@@ -949,6 +973,12 @@ mod tests {
         assert_eq!(ws.load_state().unwrap().departments[0].trust, 1);
         assert!(ws.allow_kind("marketing", "doc:post-plan", true).is_err());
         ws.update_department("marketing", FloorPatch { trust: Some(3), name: Some("Growth".into()), ..Default::default() }).unwrap();
+        // K2: a floor's own budget is set, read back and cleared.
+        ws.update_department("marketing", FloorPatch { budget: Some(serde_json::json!(5000)), ..Default::default() }).unwrap();
+        assert_eq!(ws.floor_budget("marketing"), Some(("Growth".into(), 5000)));
+        assert!(ws.update_department("marketing", FloorPatch { budget: Some(serde_json::json!(-3)), ..Default::default() }).is_err());
+        ws.update_department("marketing", FloorPatch { budget: Some(Value::Null), ..Default::default() }).unwrap();
+        assert_eq!(ws.floor_budget("marketing"), None);
         assert!(ws.allow_kind("marketing", "send:email", true).is_err(), "14.2 kinds always ask");
         ws.allow_kind("marketing", "doc:post-plan", true).unwrap();
         ws.add_draft(draft("doc:post-plan")).unwrap();

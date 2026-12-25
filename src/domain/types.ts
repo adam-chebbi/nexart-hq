@@ -66,6 +66,8 @@ export interface Department {
   spec?: FloorSpec | null;
   /** This floor's own AI choice (PRD A6). Absent: the company's choice. */
   ai?: FloorAi | null;
+  /** This floor's own 30-day token budget (PRD K2). */
+  budget?: number | null;
 }
 
 /** "none" keeps the floor's work on this computer: templates, no provider. */
@@ -78,6 +80,8 @@ export interface FloorPatch {
   trust?: TrustLevel;
   /** null goes back to the company's choice. */
   ai?: FloorAi | null;
+  /** Tokens per 30 days; null removes the floor's own budget. */
+  budget?: number | null;
 }
 
 /** Which AI prepared a draft (PRD A8: the user sees that data left the computer). */

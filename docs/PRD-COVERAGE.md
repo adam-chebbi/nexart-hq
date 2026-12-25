@@ -9,12 +9,11 @@ Every numbered requirement of the product document (DAYZERO PRD), checked agains
 - **Open:** not built yet.
 - **Needs people:** cannot be done in code alone.
 
-Last checked: 24 December 2026, version 2.3.0.
+Last checked: 25 December 2026, version 2.3.0 plus unreleased work on main.
 
 ## Summary
 
 Every P0 requirement is **Done**, except:
-- **Partial:** D2, D4, K2.
 - **Changed by decision:** A1, A7.
 - **Needs people:** K5, K9, X10.
 
@@ -77,9 +76,9 @@ So:
 | ID | P | Status | Where |
 |---|---|---|---|
 | D1 | P0 | Done | Create (standard or **custom from one sentence**, 10.2), rename, pause, reorder (Move up / Move down) and remove. Rust: `update_department`, `reorder_departments`. |
-| D2 | P0 | Partial | Ask routes a request to up to three floors in a chain. The Board meeting has the CEO combine the views into one memo. A CEO-led split for ordinary work still uses the chain. |
+| D2 | P0 | Done | Ask routes a request to up to three floors in a chain. With "Let the CEO split it", the CEO floor writes a plan (one part per floor, up to four), each floor does its part, and the CEO sums them up into one summary for the Approvals desk. If the plan cannot be read, the request is split by the usual routing. The Board meeting has the CEO combine the views into one memo. |
 | D3 | P0 | Done | `handoffNote` carries the goal, the result and what is open. |
-| D4 | P0 | Partial | Tasks (Work screen), drafts and decisions survive closing. An AI chain that was running when the app closed is not resumed; nothing half-made is kept. |
+| D4 | P0 | Done | Every step of a request is saved on this computer as it finishes (`src/domain/job.ts`). If the app closes, crashes or hits a limit mid-way, Today and Ask offer to resume from the next step; finished answers that were not kept can be shown again. Tasks, drafts and decisions survive closing as before. |
 | D5 | P0 | Done | Find clients shows a source and date for every fact. The prompt rules require [brackets] for unknowns. |
 | D6 | P0 | Done | Tool rounds capped at 3, a 30-day token budget, and the emergency stop. Failures are reported. |
 | D7 | P0 | Done | Second opinion: a reviewer pass. On by default for Legal, Finance, People and Sales; its notes are shown and added to the draft's "Why". |
@@ -139,7 +138,7 @@ So:
 | ID | P | Status | Where |
 |---|---|---|---|
 | K1 | P0 | Done | Usage ledger per call and floor. |
-| K2 | P0 | Partial | 30-day budget enforced in Rust. There is no per-task or per-floor budget yet. |
+| K2 | P0 | Done | 30-day company budget and a per-floor 30-day budget (Floor settings), both enforced in Rust before any call leaves. Each request can also have its own token limit (5k–50k); it stops at the limit and can be resumed. |
 | K3 | P0 | Done | "What is sent" list in Ask: each part, why it is sent, and about how many tokens. |
 | K4 | P0 | Done | Fixed baseline method; estimates say "about". |
 | K5 | P0 | Needs people | Needs the 100-founder-task test set. |

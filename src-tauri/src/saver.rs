@@ -223,6 +223,17 @@ pub fn check_budget(used: i64, budget: Option<i64>) -> Result<(), String> {
     }
 }
 
+/// K2: a floor with its own budget stops when that budget is spent, even if
+/// the company still has tokens left.
+pub fn check_floor_budget(used: i64, budget: Option<i64>, floor: &str) -> Result<(), String> {
+    match budget {
+        Some(b) if b > 0 && used >= b => Err(format!(
+            "{floor} has spent its own budget: {used} of {b} tokens in the last 30 days. Raise it in the floor's settings."
+        )),
+        _ => Ok(()),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -269,6 +280,9 @@ mod tests {
         assert!(check_budget(900, Some(1000)).is_ok());
         assert!(check_budget(1000, Some(1000)).is_err());
         assert!(check_budget(5, None).is_ok());
+        assert!(check_floor_budget(400, Some(500), "Marketing").is_ok());
+        assert!(check_floor_budget(500, Some(500), "Marketing").unwrap_err().contains("Marketing"));
+        assert!(check_floor_budget(9_999, None, "Marketing").is_ok());
         let lines = vec![
             UsageLine { model: "a".into(), input_tokens: 100, output_tokens: 50, baseline_tokens: 400, ..Default::default() },
             UsageLine { model: "a".into(), cached: true, baseline_tokens: 400, ..Default::default() },

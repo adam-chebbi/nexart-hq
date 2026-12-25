@@ -602,6 +602,39 @@ function MemoryList({ dept }: { dept: Department }) {
   );
 }
 
+/** PRD K2: a floor's own 30-day budget, checked by the core before every call. */
+function FloorBudget({ dept }: { dept: Department }) {
+  const { apply } = useStore();
+  const [used, setUsed] = useState<number | null>(null);
+  const [value, setValue] = useState(dept.budget ? String(dept.budget) : "");
+  useEffect(() => setValue(dept.budget ? String(dept.budget) : ""), [dept.budget]);
+  useEffect(() => {
+    backend.usage().then((u) => setUsed(u.byDepartment.find((b) => b.key === dept.id)?.used ?? 0), () => setUsed(null));
+  }, [dept.id, dept.budget]);
+  const n = Number(value.replace(/[\s,.]/g, ""));
+  const valid = value.trim() === "" || (Number.isInteger(n) && n > 0);
+  const next = value.trim() === "" ? null : n;
+  return (
+    <Field
+      label={t("Token budget for this floor")}
+      hint={
+        used == null
+          ? t("Tokens per 30 days, on top of the company's budget. Empty means no limit of its own.")
+          : dept.budget
+            ? t("{used} of {budget} tokens used in the last 30 days.", { used: used.toLocaleString(locale()), budget: dept.budget.toLocaleString(locale()) })
+            : t("{used} tokens used in the last 30 days. Empty means no limit of its own.", { used: used.toLocaleString(locale()) })
+      }
+    >
+      <span className="memory-edit">
+        <input inputMode="numeric" value={value} placeholder={t("No limit")} onChange={(e) => setValue(e.target.value)} aria-invalid={!valid} />
+        <button className="btn btn-small" disabled={!valid || next === (dept.budget ?? null)} onClick={() => void apply(() => backend.updateFloor(dept.id, { budget: next }))}>
+          {t("Save")}
+        </button>
+      </span>
+    </Field>
+  );
+}
+
 /** PRD D1 and 14.1: rename, reorder, trust level and the kinds it may file alone. */
 function FloorSettings({ dept }: { dept: Department }) {
   const { snapshot, apply } = useStore();
@@ -643,6 +676,7 @@ function FloorSettings({ dept }: { dept: Department }) {
         <p className="muted small">{t("Money, publishing, sending to someone new, signing, deleting and sharing personal data always wait for you.")}</p>
       </fieldset>
       <FloorAiChoice dept={dept} />
+      <FloorBudget dept={dept} />
       {(dept.allow ?? []).length > 0 && (
         <div>
           <span className="field-label">{t("Filed without asking")}</span>

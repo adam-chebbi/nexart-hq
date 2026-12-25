@@ -350,11 +350,15 @@ async fn ai_chat(
 
     if let Some(ws) = &ws {
         let data = ws.data_dir();
-        let used: i64 = saver::read_usage(&data, workspace::now_ms().saturating_sub(saver::WINDOW_MS), ws.lock())
-            .iter()
-            .map(|u| u.input_tokens + u.output_tokens)
-            .sum();
+        let window = saver::read_usage(&data, workspace::now_ms().saturating_sub(saver::WINDOW_MS), ws.lock());
+        let used: i64 = window.iter().map(|u| u.input_tokens + u.output_tokens).sum();
         saver::check_budget(used, settings.budget)?;
+        if let Some(d) = dept {
+            let floor_used: i64 = window.iter().filter(|u| u.department_id.as_deref() == Some(d)).map(|u| u.input_tokens + u.output_tokens).sum();
+            if let Some((name, budget)) = ws.floor_budget(d) {
+                saver::check_floor_budget(floor_used, Some(budget), &name)?;
+            }
+        }
 
         let hit = if fresh.unwrap_or(false) { None } else { saver::cache_get(&data, &key, workspace::now_ms(), ws.lock()) };
         if let Some(mut hit) = hit {

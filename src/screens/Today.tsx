@@ -4,6 +4,7 @@ import { AWAY_MS, checkinDue, dayStart, milestones, quiet, reportMarkdown, summa
 import { spec } from "../domain/departments";
 import { useStore } from "../store";
 import { doNow, type DoItem } from "../domain/doNow";
+import { loadJob } from "../domain/job";
 import { t, tn, locale } from "../i18n";
 import { Alert, Count, EmptyState, Field, Icon, Progress, toast } from "../design/kit";
 
@@ -36,6 +37,7 @@ export function TodayScreen() {
       </header>
 
       <WhileAway />
+      <Unfinished />
       <CheckIn />
       <DoNow />
       <FirstSteps />
@@ -160,6 +162,24 @@ function Milestones() {
         ))}
       </ol>
     </section>
+  );
+}
+
+/** PRD D4: a request the app was closed in the middle of, or that was never kept. */
+function Unfinished() {
+  const { snapshot, ask, openAsk } = useStore();
+  const name = snapshot?.state.profile.name;
+  const job = name && !ask ? loadJob(name) : null;
+  if (!job) return null;
+  return (
+    <Alert tone="info" title={job.finished ? t("A request you did not keep") : t("Unfinished request")}>
+      <p>“{job.text.trim().slice(0, 160)}”</p>
+      <div className="brief-actions">
+        <button className="btn btn-primary btn-small" onClick={() => openAsk({ text: "", departmentId: null })}>
+          {t("Open it")}
+        </button>
+      </div>
+    </Alert>
   );
 }
 
