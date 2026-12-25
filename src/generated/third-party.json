@@ -17,6 +17,11 @@
    "license": "OFL-1.1"
   },
   {
+   "name": "@fontsource-variable/noto-sans-arabic",
+   "version": "5.3.1",
+   "license": "OFL-1.1"
+  },
+  {
    "name": "@react-three/fiber",
    "version": "9.8.2",
    "license": "MIT"

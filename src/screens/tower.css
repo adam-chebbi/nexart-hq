@@ -45,7 +45,7 @@
 .moving-in {
   position: absolute;
   top: var(--space-5);
-  inset-inline-start: 50%;
+  left: 50%; /* centring does not depend on reading direction */
   transform: translateX(-50%);
   padding: var(--space-2) var(--space-4);
   border-radius: var(--radius-full);
@@ -311,7 +311,7 @@
 .handoff {
   position: absolute;
   bottom: var(--space-6);
-  inset-inline-start: 50%;
+  left: 50%; /* centring does not depend on reading direction */
   transform: translateX(-50%);
   display: flex;
   align-items: center;
@@ -387,7 +387,7 @@
 }
 .timelapse {
   position: absolute;
-  inset-inline: 50% auto;
+  left: 50%; /* centring does not depend on reading direction */
   bottom: var(--space-8, 2rem);
   transform: translateX(-50%);
   width: min(36rem, calc(100% - 2 * var(--space-4)));

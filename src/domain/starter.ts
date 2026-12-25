@@ -7,6 +7,7 @@
 import { spec, buildDepartment, sortFloors } from "./departments";
 import { PACKS, STAGES, TEAMS, TIME_EATERS, UNDECIDED, adaptiveQuestions, suggestFloors } from "./onboarding";
 import type { DepartmentId, NewApproval, NewCompany, Profile } from "./types";
+import { englishName } from "../i18n";
 
 const label = <T extends string>(list: { value: T; label: string }[], v: T | null) =>
   list.find((c) => c.value === v)?.label ?? "not said yet";
@@ -32,7 +33,7 @@ export function companyBrief(p: Profile, floors: DepartmentId[]): string {
     `- Kind of business: ${PACKS[p.pack].label}`,
     `- Stage: ${label(STAGES, p.stage)}`,
     `- Team: ${label(TEAMS, p.team)}`,
-    `- Language: ${p.language === "fr" ? "French" : "English"} · Currency: ${p.currency}`,
+    `- Language: ${englishName(p.language)} · Currency: ${p.currency}`,
     `- Most time goes to: ${p.timeEaters.length ? p.timeEaters.map((t) => label(TIME_EATERS, t).toLowerCase()).join(", ") : "not said yet"}`,
     ...details,
     "",

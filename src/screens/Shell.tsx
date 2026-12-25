@@ -21,7 +21,7 @@ import { ConfirmHost, Icon, Menu, Modal, Overlay, Tabs, ToastHost, useFocusTrap,
 import { warnings } from "../domain/finance";
 import { QuickAiSetup } from "./QuickAiSetup";
 import { useCompanion } from "../ui/companion";
-import { t, tn } from "../i18n";
+import { nextLang, t, tn } from "../i18n";
 import { FilesScreen } from "./Files";
 import { TodayScreen } from "./Today";
 import { TowerScreen } from "./TowerScreen";
@@ -288,11 +288,12 @@ function TopBar({ company, onAsk }: { company: string; onAsk(): void }) {
         </button>
         <button
           className="btn btn-ghost btn-small"
-          onClick={() => setLang(lang === "fr" ? "en" : "fr")}
-          aria-label={lang === "fr" ? "Switch to English" : "Passer en français"}
-          title={lang === "fr" ? "English" : "Français"}
+          onClick={() => setLang(nextLang(lang).id)}
+          aria-label={`${t("Language")}: ${nextLang(lang).name}`}
+          title={nextLang(lang).name}
+          lang={nextLang(lang).id}
         >
-          {lang === "fr" ? "EN" : "FR"}
+          {nextLang(lang).code}
         </button>
         <button
           className="btn btn-ghost btn-small btn-icon"

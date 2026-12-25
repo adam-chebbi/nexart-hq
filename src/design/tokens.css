@@ -12,8 +12,8 @@
   --brand-sunrise: #ec6b2d;
 
   /* ---------- typography ---------- */
-  --font-ui: "Inter Variable", system-ui, -apple-system, "Segoe UI", "Noto Sans Arabic", "Geeza Pro", sans-serif;
-  --font-title: "Fraunces Variable", Georgia, "Noto Naskh Arabic", serif;
+  --font-ui: "Inter Variable", system-ui, -apple-system, "Segoe UI", "Noto Sans Arabic Variable", "Noto Sans Arabic", "Geeza Pro", sans-serif;
+  --font-title: "Fraunces Variable", Georgia, "Noto Sans Arabic Variable", "Noto Naskh Arabic", serif;
   --font-mono: ui-monospace, "Cascadia Mono", "SF Mono", Menlo, Consolas, monospace;
 
   --text-xs: 12px; /* captions, counts, table headers */

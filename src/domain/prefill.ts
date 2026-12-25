@@ -72,8 +72,11 @@ export function currencyFromUrl(url: string): string | undefined {
 
 export function languageOf(code: string, text: string): Profile["language"] | undefined {
   const c = code.toLowerCase();
-  if (c === "fr" || c === "en") return c;
+  if (c === "fr" || c === "en" || c === "ar") return c;
   if (!text) return undefined;
+  // Mostly Arabic letters: Arabic.
+  const arabic = (text.match(/[\u0600-\u06FF]/g) ?? []).length;
+  if (arabic > 20 && arabic > text.replace(/\s/g, "").length / 2) return "ar";
   const words = text.toLowerCase().split(/[^a-zàâçéèêëîïôûùüÿœ]+/);
   const fr = words.filter((w) => ["le", "la", "les", "des", "nous", "et", "pour", "avec", "est", "une"].includes(w)).length;
   const en = words.filter((w) => ["the", "and", "we", "for", "with", "is", "our", "you", "a", "of"].includes(w)).length;

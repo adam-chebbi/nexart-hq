@@ -751,6 +751,16 @@ td.table-actions > .btn + .btn {
     opacity: 0;
   }
 }
+/* Right to left, the panel slides in from the other side. */
+[dir="rtl"] .drawer {
+  animation-name: slide-in-rtl;
+}
+@keyframes slide-in-rtl {
+  from {
+    transform: translateX(-16px);
+    opacity: 0;
+  }
+}
 @keyframes fade-in {
   from {
     opacity: 0;
@@ -881,7 +891,7 @@ td.table-actions > .btn + .btn {
   content: attr(data-tip);
   position: absolute;
   inset-block-start: calc(100% + var(--space-1-5));
-  inset-inline-start: 50%;
+  left: 50%; /* centring does not depend on reading direction */
   transform: translateX(-50%);
   z-index: var(--z-tooltip);
   padding: var(--space-1) var(--space-2);
@@ -1144,4 +1154,21 @@ td.table-actions > .btn + .btn {
   max-height: 96px;
   overflow: auto;
   white-space: pre-wrap;
+}
+
+/* Right to left: icons that point to a side are mirrored. */
+[dir="rtl"] .lucide-panel-left-close,
+[dir="rtl"] .lucide-panel-left-open,
+[dir="rtl"] .lucide-chevron-right,
+[dir="rtl"] .lucide-chevron-left,
+[dir="rtl"] .lucide-arrow-right,
+[dir="rtl"] .lucide-arrow-left {
+  transform: scaleX(-1);
+}
+/* Arabic needs more line height and no letter spacing (it joins letters). */
+:lang(ar) {
+  letter-spacing: 0 !important;
+}
+[dir="rtl"] body {
+  line-height: 1.7;
 }

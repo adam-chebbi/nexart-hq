@@ -21,6 +21,7 @@ import { WARNING_TEXTS } from "../domain/finance";
 import { PRESETS } from "../domain/mail";
 import { MODE_LABEL, TOOL_PRESETS } from "../domain/tools";
 import { COST_LABEL, PROVIDERS } from "../domain/providers";
+import { ar } from "./ar";
 import { fr } from "./fr";
 
 function files(dir: string): string[] {
@@ -83,5 +84,24 @@ describe("French interface", () => {
       const got = (tr.match(/\{\w+\}/g) ?? []).sort().join();
       expect(got, en).toBe(want);
     }
+  });
+});
+
+describe("Arabic interface (beta)", () => {
+  it("translates only real interface strings, keeping every {placeholder}", () => {
+    const all = new Set(keys());
+    for (const [en, tr] of Object.entries(ar)) {
+      expect(all.has(en), `not an interface string: ${en}`).toBe(true);
+      const want = (en.match(/\{\w+\}/g) ?? []).sort().join();
+      const got = (tr.match(/\{\w+\}/g) ?? []).sort().join();
+      expect(got, en).toBe(want);
+    }
+  });
+
+  it("covers the main screens: menu, places, floors and agent states", () => {
+    const core = [...NAV, ...PLACES].map((n) => n.label).concat(Object.values(STATE_LABEL), ...Object.values(DEPARTMENTS).map((d) => [d.name, d.lead]));
+    expect(core.filter((k) => !(k in ar))).toEqual([]);
+    const done = keys().filter((k) => k in ar).length;
+    console.info(`Arabic: ${done} of ${keys().length} interface strings translated.`);
   });
 });

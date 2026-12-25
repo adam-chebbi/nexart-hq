@@ -30,7 +30,7 @@ export interface Profile {
   stage: Stage | null;
   team: TeamSize | null;
   timeEaters: TimeEater[];
-  language: "en" | "fr";
+  language: "en" | "fr" | "ar";
   currency: string;
   pack: PackId;
   /** Adaptive answers, keyed by question id. */

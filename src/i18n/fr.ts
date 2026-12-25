@@ -1584,4 +1584,5 @@ export const fr: Record<string, string> = {
   "Give a name of up to 40 characters.": "Donnez un nom de 40 caractères au plus.",
   "That folder was not found.": "Ce dossier est introuvable.",
   "That folder holds no Nexart HQ company. Choose the folder that contains company.md.": "Ce dossier ne contient pas d'entreprise Nexart HQ. Choisissez le dossier qui contient company.md.",
+  "Arabic is in beta: screens not translated yet show in English.": "L'arabe est en version bêta : les écrans pas encore traduits s'affichent en anglais.",
 };

@@ -8,7 +8,7 @@ import { openLink } from "../ui/links";
 import { report } from "../ui/report";
 import { getPrefs, notify, setPrefs, type CompanionPrefs } from "../ui/companion";
 import { getAutoUpdate, setAutoUpdate } from "../ui/UpdatePopup";
-import { t, locale, fmtDate } from "../i18n";
+import { LANGS, t, locale, fmtDate } from "../i18n";
 import { Alert, confirmAction, Field, Pill, Tabs } from "../design/kit";
 import { MyCompany, YourData } from "./MyCompany";
 
@@ -446,13 +446,14 @@ function Language() {
     <section className="card settings-block">
       <h2 className="section-h">{t("Language")}</h2>
       <div className="budget-row">
-        {(["en", "fr"] as const).map((l) => (
-          <label key={l} className="check">
-            <input type="radio" name="lang" checked={lang === l} onChange={() => setLang(l)} />
-            {l === "en" ? "English" : "Français"}
+        {LANGS.map((l) => (
+          <label key={l.id} className="check" lang={l.id}>
+            <input type="radio" name="lang" checked={lang === l.id} onChange={() => setLang(l.id)} />
+            {l.name}
           </label>
         ))}
       </div>
+      {lang === "ar" && <p className="small">{t("Arabic is in beta: screens not translated yet show in English.")}</p>}
       <p className="muted small">{t("Agents write in the language of your Company Brief unless you ask otherwise.")}</p>
     </section>
   );

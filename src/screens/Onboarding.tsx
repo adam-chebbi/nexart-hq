@@ -18,7 +18,7 @@ import { companyName, planCompany } from "../domain/starter";
 import type { DepartmentId, Profile } from "../domain/types";
 import { useStore } from "../store";
 import { Mark, PRODUCT_NAME, Wordmark } from "../ui/brand";
-import { t } from "../i18n";
+import { englishName, nativeName, t } from "../i18n";
 import { backend } from "../backend";
 import { Icon } from "../design/kit";
 import { MAX_FILE, TEXT_FILE, applySuggestion, fromSite, fromText, type Suggestion } from "../domain/prefill";
@@ -285,6 +285,7 @@ function StepView({ step, profile, floors, update, setFloors, onEnter }: StepPro
               options={[
                 { value: "en", label: "English" },
                 { value: "fr", label: "Français" },
+                { value: "ar", label: "العربية" },
               ]}
               selected={[profile.language]}
               onPick={(v) => update({ language: v as Profile["language"] })}
@@ -436,7 +437,7 @@ function Prefill({ update }: { update(p: Partial<Profile>): void }) {
     show(fromText(text, file.name));
   };
   const labels: Record<Field, string> = { name: t("Name"), sentence: t("What you do"), language: t("Language"), currency: t("Currency") };
-  const value = (f: Field) => (f === "language" ? (found?.language === "fr" ? "Français" : "English") : String(found?.[f] ?? ""));
+  const value = (f: Field) => (f === "language" ? nativeName(found?.language ?? "en") : String(found?.[f] ?? ""));
   return (
     <details className="onb-prefill">
       <summary>{t("Fill this in for me, from my website, a file or my voice")}</summary>
@@ -494,7 +495,7 @@ function Understood({ profile, floors, onEdit }: { profile: Profile; floors: Dep
     ["stage", label(STAGES, profile.stage) && t("Stage: {stage}", { stage: label(STAGES, profile.stage)?.toLowerCase() ?? "" })],
     ["team", label(TEAMS, profile.team)],
     ["time", profile.timeEaters.length ? t("Time goes to {list}", { list: profile.timeEaters.map((x) => label(TIME_EATERS, x)?.toLowerCase()).join(", ") }) : undefined],
-    ["locale", `${profile.language === "fr" ? "French" : "English"}, ${profile.currency}`],
+    ["locale", `${englishName(profile.language)}, ${profile.currency}`],
   ];
 
   return (

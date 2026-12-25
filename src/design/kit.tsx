@@ -39,8 +39,11 @@ export function Tabs<T extends string>({ items, value, onChange, label, classNam
   const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
     const i = items.findIndex((x) => x.id === value);
     let next = -1;
-    if (e.key === "ArrowRight") next = (i + 1) % items.length;
-    if (e.key === "ArrowLeft") next = (i - 1 + items.length) % items.length;
+    // Right to left, the arrow keys follow the mirrored order.
+    const forward = document.documentElement.dir === "rtl" ? "ArrowLeft" : "ArrowRight";
+    const back = forward === "ArrowLeft" ? "ArrowRight" : "ArrowLeft";
+    if (e.key === forward) next = (i + 1) % items.length;
+    if (e.key === back) next = (i - 1 + items.length) % items.length;
     if (e.key === "Home") next = 0;
     if (e.key === "End") next = items.length - 1;
     if (next < 0) return;

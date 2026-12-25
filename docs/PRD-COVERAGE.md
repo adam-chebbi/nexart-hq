@@ -177,4 +177,4 @@ So:
 | Work screen | Done | Tasks as a list, board (drag between columns) or calendar (drag between days). |
 | People screen | Done | Agents, teammates, clients, suppliers. |
 | Files with versions | Done | An earlier approved version moves to `work/versions/`. |
-| Arabic right-to-left (P1) | Open | — |
+| Arabic right-to-left (P1) | Done (beta) | Arabic in Settings, onboarding and the top-bar language button. The whole layout mirrors with `dir="rtl"` (the styles use logical properties; centring, slide-ins, side icons and tab arrow keys are handled), with Noto Sans Arabic bundled (OFL-1.1) and dates in ar-TN. Agents write in Arabic when the Company Brief says so. The menu, places, floors, Today, Approvals and the tower are translated; strings not translated yet show in English, and the i18n test counts what remains. |
