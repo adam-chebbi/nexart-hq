@@ -8,9 +8,11 @@
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
-import type { Department, DepartmentId } from "../domain/types";
+import type { Department, DepartmentId, PackId } from "../domain/types";
 import type { AgentState } from "../store";
+import { DEFAULT_DECOR, PALETTES, seasonOf, type Decor } from "../domain/decor";
 import { AgentFloor, BoardFloor, Plaza, preloadModels } from "./Office3D";
+import { IndustryCorner, NameSign, Planters, SeasonDecor } from "./Props3D";
 
 preloadModels();
 
@@ -65,6 +67,20 @@ export interface TowerProps {
   onStepIn(id: DepartmentId): void;
   /** A click on the sky or the ground: back to the whole tower. */
   onClear?(): void;
+  /** The owner's trade, for the room pieces (PRD T10). */
+  pack?: PackId;
+  /** Colors, season, plants and sign (PRD T15). */
+  decor?: Decor;
+  signText?: string | null;
+  /** Time-lapse: only these floors stand (PRD T11). */
+  only?: DepartmentId[] | null;
+  /** Hides the status cards, e.g. for a picture someone else will see. */
+  hideBubbles?: boolean;
+  /** Keeps the last frame readable, so a picture or video can be made. */
+  capture?: boolean;
+  onCanvas?(canvas: HTMLCanvasElement): void;
+  /** Filled in by the scene: which floor is under a screen point (PRD T12). */
+  pickRef?: React.MutableRefObject<((x: number, y: number) => DepartmentId | null) | null>;
 }
 
 export function TowerScene(props: TowerProps) {
@@ -78,7 +94,8 @@ export function TowerScene(props: TowerProps) {
       shadows
       dpr={[1, 2]}
       camera={{ position: [0, 4, 15], fov: 35 }}
-      gl={{ antialias: true, powerPreference: "low-power" }}
+      gl={{ antialias: true, powerPreference: "low-power", preserveDrawingBuffer: !!props.capture }}
+      onCreated={({ gl }) => props.onCanvas?.(gl.domElement)}
       aria-hidden
       onPointerDown={(e) => (down.current = { x: e.clientX, y: e.clientY })}
       onPointerMissed={(e) => {
@@ -105,7 +122,7 @@ export function TowerScene(props: TowerProps) {
       />
       <Building {...props} />
       <Ground light={props.light} />
-      <Plaza />
+      {(props.decor ?? DEFAULT_DECOR).plants && <Plaza />}
     </Canvas>
   );
 }
@@ -119,9 +136,12 @@ function Ground({ light }: { light: boolean }) {
   );
 }
 
-function Building({ floors, states, selected, inside, rising, risen = null, reducedMotion, milestones = 0, activities = {}, onSelect, onStepIn }: TowerProps) {
+function Building({ floors: allFloors, states, selected, inside, rising, risen = null, reducedMotion, milestones = 0, activities = {}, onSelect, onStepIn, pack = "custom", decor = DEFAULT_DECOR, signText, only = null, hideBubbles, pickRef }: TowerProps) {
+  const floors = useMemo(() => (only ? allFloors.filter((f) => only.includes(f.id)) : allFloors), [allFloors, only]);
+  const palette = PALETTES[decor.palette] ?? PALETTES.concrete;
+  const season = seasonOf(decor.season);
   const group = useRef<THREE.Group>(null);
-  const { camera, gl, invalidate } = useThree();
+  const { camera, gl, invalidate, raycaster } = useThree();
   const spin = useRef({ target: -0.35, current: -0.35, dragging: false, lastX: 0, moved: 0 });
   const born = useRef(performance.now());
   const lookAt = useRef(new THREE.Vector3());
@@ -187,7 +207,24 @@ function Building({ floors, states, selected, inside, rising, risen = null, redu
     invalidate();
   }, [rising, risen, invalidate]);
 
-  useEffect(() => invalidate(), [selected, inside, hover, states, activities, invalidate]);
+  useEffect(() => invalidate(), [selected, inside, hover, states, activities, decor, signText, only, hideBubbles, invalidate]);
+
+  // PRD T12: a file dropped on the canvas goes to the floor under the pointer.
+  useEffect(() => {
+    if (!pickRef) return;
+    pickRef.current = (x, y) => {
+      const box = gl.domElement.getBoundingClientRect();
+      const ndc = new THREE.Vector2(((x - box.left) / box.width) * 2 - 1, -((y - box.top) / box.height) * 2 + 1);
+      raycaster.setFromCamera(ndc, camera);
+      for (const hit of group.current ? raycaster.intersectObject(group.current, true) : []) {
+        for (let o: THREE.Object3D | null = hit.object; o; o = o.parent) if (o.userData.floorId) return o.userData.floorId as DepartmentId;
+      }
+      return null;
+    };
+    return () => {
+      pickRef.current = null;
+    };
+  }, [pickRef, gl, raycaster, camera]);
 
   // Agents move only while something real happens: a request running, a draft
   // waiting, a problem to report. Then the scene ticks at 30 frames a second;
@@ -262,8 +299,11 @@ function Building({ floors, states, selected, inside, rising, risen = null, redu
           state={states[f.id] ?? "resting"}
           selected={selected === f.id}
           hovered={hover === f.id}
-          activity={activities[f.id]}
+          activity={hideBubbles ? undefined : activities[f.id]}
           animate={!reducedMotion}
+          wall={palette.wall}
+          pack={pack}
+          index={i}
           riseDelay={reducedMotion ? -1 : rising ? levelOf(i) * 0.45 : risen === f.id ? 0 : -1}
           born={born}
           onHover={(on) => setHover((h) => (on ? f.id : h === f.id ? null : h))}
@@ -275,7 +315,10 @@ function Building({ floors, states, selected, inside, rising, risen = null, redu
           }}
         />
       ))}
-      <Roof level={count} flags={milestones} />
+      <Roof level={count} flags={milestones} color={palette.roof} />
+      <SeasonDecor season={season} roofY={count * FLOOR_H} w={W} d={D} />
+      {decor.plants && <Planters d={D} />}
+      {decor.sign && signText && <NameSign text={signText} y={count * FLOOR_H + 0.16} d={D} />}
     </group>
   );
 }
@@ -290,11 +333,14 @@ interface FloorProps {
   activity?: Activity;
   animate: boolean;
   born: React.MutableRefObject<number>;
+  wall: string;
+  pack: PackId;
+  index: number;
   onHover(on: boolean): void;
   onClick(): void;
 }
 
-function Floor({ dept, level, state, selected, hovered, riseDelay, activity, animate, born, onHover, onClick }: FloorProps) {
+function Floor({ dept, level, state, selected, hovered, riseDelay, activity, animate, born, wall, pack, index, onHover, onClick }: FloorProps) {
   const ref = useRef<THREE.Group>(null);
   const { invalidate } = useThree();
   const y = level * FLOOR_H;
@@ -321,7 +367,7 @@ function Floor({ dept, level, state, selected, hovered, riseDelay, activity, ani
     ref.current.visible = p > 0;
   });
 
-  const wallColor = selected || hovered ? C.dawn : C.concrete;
+  const wallColor = useMemo(() => (selected || hovered ? C.dawn : new THREE.Color(wall)), [selected, hovered, wall]);
   const waiting = state === "waiting";
   const lit = state !== "resting" && state !== "paused";
 
@@ -329,6 +375,7 @@ function Floor({ dept, level, state, selected, hovered, riseDelay, activity, ani
     <group
       ref={ref}
       position-y={y}
+      userData={{ floorId: dept.id }}
       onPointerOver={(e) => {
         e.stopPropagation();
         onHover(true);
@@ -391,19 +438,20 @@ function Floor({ dept, level, state, selected, hovered, riseDelay, activity, ani
           d={D}
         />
       )}
+      {!isBoard && dept.id !== "ceo" && <IndustryCorner pack={pack} index={index} w={W} d={D} />}
     </group>
   );
 }
 
 /** The roof carries one small flag per real milestone: the building grows with the company. */
-function Roof({ level, flags }: { level: number; flags: number }) {
+function Roof({ level, flags, color }: { level: number; flags: number; color: string }) {
   const y = level * FLOOR_H + 0.16;
   const n = Math.min(flags, 10);
   return (
     <group>
       <mesh position={[0, level * FLOOR_H + 0.08, 0]} castShadow>
         <boxGeometry args={[W + 0.2, 0.16, D + 0.2]} />
-        <meshStandardMaterial color="#8C97A3" roughness={0.9} />
+        <meshStandardMaterial color={color} roughness={0.9} />
       </mesh>
       {Array.from({ length: n }, (_, i) => {
         const x = -W / 2 + 0.4 + (i * (W - 0.8)) / Math.max(1, n - 1 || 1);

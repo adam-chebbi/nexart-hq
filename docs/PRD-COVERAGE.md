@@ -64,12 +64,12 @@ So:
 | T7 | P0 | Done | States come from approvals, AI calls and failures only. Poses (typing, raised hand, hands on head) and the speech card ("Working on: …", "Needs your OK: …") read the same real data; the scene ticks only while an agent works, waits or is stuck, and stays still with reduced motion. |
 | T8 | P0 | Done | Simple view, chosen automatically without WebGL. |
 | T9 | P0 | Done | Keyboard, labels, reduced motion. |
-| T10 | P1 | Open | Rooms per industry. |
-| T11 | P1 | Open | Time-lapse and share picture. |
-| T12 | P1 | Open | Drop a file onto a floor. |
-| T13 | P1 Pro | Open | City view. |
+| T10 | P1 | Done | Each floor gets a corner for the trade (`tower/Props3D.tsx`): an oven and a bread counter for a shop or restaurant, parcels for an online shop, a care chair and mirror for beauty, an easel and camera for freelancers, a whiteboard for agencies, a server rack for software. Procedural shapes, no extra downloads. |
+| T11 | P1 | Done | "My building so far" replays the building from the first day: floors move in when they did, flags go up at each milestone (`domain/timelapse.ts`). Save a picture (PNG) or a video (WebM) to the company's shared/ folder. The name and status cards are hidden unless the owner turns the name on. |
+| T12 | P1 | Done | Drop a file on a floor in the 3D view or on the floor rail. Text files open Ask for that floor with the text in it; pictures and videos go to the media library with a task; other files become a task. Nothing is sent until the owner asks. |
+| T13 | P1 Pro | Done | "City" shows every company in Documents/Nexart HQ as a building on one street, lit where something waits; Pro owners move between them in one click. Locked companies show only their folder name. Free users see the street with a Pro note. |
 | T14 | P1 | Done | Companion window (`ui/companion.ts`) and tray badge. |
-| T15, T16 | P2 | Open | Decoration; visiting another founder's lobby. |
+| T15, T16 | P2 | Done | Decorate: wall colors, season (follows the calendar or chosen), trees and plants, a name sign; free for everyone. Lobby: the owner saves a small file showing only what they tick (name, sentence, floors, flags, a welcome); someone else opens it to visit that lobby in 3D. The file is read as data only and checked strictly (`domain/lobby.ts`). |
 
 ## Departments (10)
 

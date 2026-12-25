@@ -11,6 +11,7 @@ import { useTheme } from "../ui/brand";
 import { ApprovalCard } from "./Approvals";
 import { Alert, Field, FormGrid, Icon, Modal, Pill, confirmAction, toast } from "../design/kit";
 import { t, tn, locale } from "../i18n";
+import { CityPanel, DecorPanel, LobbyPanel, TimelapseBar, TowerTools, companyOf, giveFile, packOf, startTimelapse, useDecor, type Timelapse } from "./TowerExtras";
 
 // The 3D scene is the heaviest part of the app; load it only when shown (PRD 17.1).
 const TowerScene = lazy(() => import("../tower/TowerScene").then((m) => ({ default: m.TowerScene })));
@@ -79,6 +80,25 @@ export function TowerScreen() {
   }, [inside, floor, stepOut, selectFloor]);
 
   const current = list.find((f) => f.id === floor) ?? null;
+  const company = companyOf(snapshot);
+  const [decor, setDecor] = useDecor(company);
+  const [panel, setPanel] = useState<"decor" | "city" | "lobby" | null>(null);
+  const [lapse, setLapse] = useState<Timelapse | null>(null);
+  const [canvas, setCanvas] = useState<HTMLCanvasElement | null>(null);
+  const pick = useRef<((x: number, y: number) => DepartmentId | null) | null>(null);
+  const [dropping, setDropping] = useState(false);
+  const frame = lapse ? lapse.frames[lapse.index] : null;
+  const onDrop = (e: React.DragEvent, target?: DepartmentId | null) => {
+    e.preventDefault();
+    setDropping(false);
+    const file = e.dataTransfer.files?.[0];
+    if (!file) return;
+    const id = target ?? pick.current?.(e.clientX, e.clientY) ?? floor;
+    const dept = list.find((f) => f.id === id && f.id !== "board");
+    if (!dept) return toast(t("Drop the file on a floor to give that department the work."), "info");
+    selectFloor(dept.id);
+    void giveFile(file, dept);
+  };
 
   // A new floor rises once; afterwards it simply stands.
   useEffect(() => {
@@ -89,7 +109,16 @@ export function TowerScreen() {
 
   return (
     <div className="tower">
-      <div className="tower-stage">
+      <div
+        className={`tower-stage ${dropping ? "is-dropping" : ""}`}
+        onDragOver={(e) => {
+          if (!e.dataTransfer.types.includes("Files")) return;
+          e.preventDefault();
+          setDropping(true);
+        }}
+        onDragLeave={(e) => e.currentTarget === e.target && setDropping(false)}
+        onDrop={(e) => onDrop(e)}
+      >
         {simpleView ? (
           <SimpleTower floors={list} states={states} selected={floor} onSelect={(id) => selectFloor(id, true)} />
         ) : (
@@ -103,13 +132,24 @@ export function TowerScreen() {
               risen={risen}
               light={theme === "light"}
               reducedMotion={reducedMotion}
-              milestones={snapshot ? milestones(snapshot).length - 1 : 0}
+              milestones={frame ? frame.flags : snapshot ? milestones(snapshot).length - 1 : 0}
               activities={activities}
+              pack={packOf(snapshot)}
+              decor={decor}
+              signText={lapse && !lapse.showName ? null : company}
+              only={frame ? frame.floors : null}
+              hideBubbles={!!lapse}
+              capture
+              onCanvas={setCanvas}
+              pickRef={pick}
               onSelect={(id) => selectFloor(id)}
               onStepIn={(id) => selectFloor(id, true)}
               onClear={() => selectFloor(null)}
             />
-            {floor && !inside && (
+            {!inside && !lapse && snapshot && <TowerTools onDecor={() => setPanel("decor")} onLapse={() => setLapse(startTimelapse(snapshot, reducedMotion))} onCity={() => setPanel("city")} onLobby={() => setPanel("lobby")} />}
+            {lapse && <TimelapseBar lapse={lapse} setLapse={setLapse} canvas={canvas} />}
+            {dropping && <div className="tower-drop" aria-hidden>{t("Drop it on a floor to give that department the work")}</div>}
+            {floor && !inside && !lapse && (
               <button className="btn btn-small tower-whole" onClick={() => selectFloor(null)}>
                 <Icon name="tower" /> {t("Whole tower")}
               </button>
@@ -125,7 +165,10 @@ export function TowerScreen() {
         {!justOpened && <Tour floors={list} />}
         {inside && current && <Office dept={current} state={states[current.id]} onClose={stepOut} />}
       </div>
-      <FloorRail floors={list} states={states} selected={floor} />
+      <FloorRail floors={list} states={states} selected={floor} onDropFile={onDrop} />
+      {panel === "decor" && <DecorPanel decor={decor} onChange={setDecor} onClose={() => setPanel(null)} />}
+      {panel === "city" && <CityPanel onClose={() => setPanel(null)} />}
+      {panel === "lobby" && <LobbyPanel onClose={() => setPanel(null)} />}
     </div>
   );
 }
@@ -153,7 +196,7 @@ function MovingIn({ floors, reducedMotion }: { floors: Department[]; reducedMoti
 }
 
 /** T2: floor rail with names and a badge for waiting approvals. Fully keyboard-usable. */
-function FloorRail({ floors, states, selected }: { floors: Department[]; states: Record<string, AgentState>; selected: DepartmentId | null }) {
+function FloorRail({ floors, states, selected, onDropFile }: { floors: Department[]; states: Record<string, AgentState>; selected: DepartmentId | null; onDropFile(e: React.DragEvent, id: DepartmentId): void }) {
   const { snapshot, selectFloor } = useStore();
   return (
     <nav className="rail" aria-label={t("Floors")}>
@@ -167,6 +210,11 @@ function FloorRail({ floors, states, selected }: { floors: Department[]; states:
                 aria-current={selected === f.id ? "true" : undefined}
                 onClick={() => selectFloor(f.id, selected === f.id)}
                 onDoubleClick={() => selectFloor(f.id, true)}
+                onDragOver={(e) => e.dataTransfer.types.includes("Files") && f.id !== "board" && e.preventDefault()}
+                onDrop={(e) => {
+                  e.stopPropagation();
+                  onDropFile(e, f.id);
+                }}
                 aria-label={`${t("Floor {n}", { n: floors.length - i })}, ${t(f.name)}, ${t(STATE_LABEL[states[f.id]])}${n ? `, ${t("{n} waiting", { n })}` : ""}`}
               >
                 <span className="rail-n">{floors.length - i}</span>

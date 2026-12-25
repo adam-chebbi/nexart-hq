@@ -419,3 +419,13 @@ export interface SiteText {
   language: string;
   text: string;
 }
+
+/** One company in the City view (PRD T13). */
+export interface CompanySummary {
+  root: string;
+  name: string;
+  locked: boolean;
+  floors: DepartmentId[];
+  waiting: number;
+  current: boolean;
+}

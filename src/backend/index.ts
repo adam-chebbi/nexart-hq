@@ -35,6 +35,7 @@ import type {
   NewCompany,
   Snapshot,
   SiteText,
+  CompanySummary,
   UsageSummary,
 } from "../domain/types";
 import { alwaysAsks } from "../domain/departments";
@@ -105,6 +106,11 @@ export interface Backend {
   aiTranscribe(audio: string, mime: string, language?: string): Promise<string>;
   /** PRD N9: reads a public web page as plain text. */
   siteRead(url: string): Promise<SiteText>;
+  /** PRD T13: every company in the Nexart HQ folder, counts only. */
+  companiesList(): Promise<CompanySummary[]>;
+  companySwitch(root: string): Promise<Snapshot | null>;
+  /** Saves a picture, video or lobby card the owner chose to share; returns where. */
+  shareSave(name: string, data: string): Promise<string>;
   aiResume(): Promise<AiStatus>;
   addFloor(department: Department): Promise<Snapshot>;
   removeFloor(id: DepartmentId): Promise<Snapshot>;
@@ -236,6 +242,9 @@ const desktop: Backend = {
   aiResume: () => invoke<AiStatus>("ai_resume"),
   aiTranscribe: (audio, mime, language) => invoke<string>("ai_transcribe", { audio, mime, language: language ?? null }),
   siteRead: (url) => invoke<SiteText>("site_read", { url }),
+  companiesList: () => invoke<CompanySummary[]>("companies_list"),
+  companySwitch: (root) => invoke<Snapshot | null>("company_switch", { root }),
+  shareSave: (name, data) => invoke<string>("share_save", { name, data }),
   addFloor: (department) => invoke<Snapshot>("add_floor", { department }),
   removeFloor: (id) => invoke<Snapshot>("remove_floor", { id }),
   updateFloor: (id, patch) => invoke<Snapshot>("update_floor", { id, patch }),
@@ -461,6 +470,22 @@ function browserBackend(): Backend {
     },
     async siteRead() {
       throw new Error(DESKTOP_ONLY);
+    },
+    async companiesList() {
+      const m = memory;
+      if (!m) return [];
+      return [{ root: "preview", name: (m.state.profile as { name?: string }).name ?? "My Company", locked: false, floors: m.state.departments.map((d) => d.id), waiting: m.state.approvals.filter((a) => a.status === "waiting").length, current: true }];
+    },
+    async companySwitch() {
+      throw new Error(DESKTOP_ONLY);
+    },
+    async shareSave(name, data) {
+      // In a browser the file goes to the usual downloads.
+      const a = document.createElement("a");
+      a.href = data.startsWith("data:") ? data : `data:application/octet-stream;base64,${data}`;
+      a.download = name;
+      a.click();
+      return name;
     },
     async aiStop() {
       aiPreview = { ...aiPreview, stopped: true };

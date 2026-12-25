@@ -1388,6 +1388,48 @@ fn lock_now(app: AppHandle, state: State<AppState>) -> Result<(), String> {
 
 /// Closes the company in the app. Never deletes files: the folder stays
 /// where it is and can be opened again.
+/// Every company in Documents/Nexart HQ, for the City view (PRD T13).
+#[tauri::command]
+fn companies_list(app: AppHandle) -> Result<Vec<workspace::CompanySummary>, String> {
+    let parent = app.path().document_dir().map_err(|e| e.to_string())?.join(COMPANIES_DIR);
+    let open = current(&app)?;
+    let here = open.as_ref().map(|w| w.root().to_path_buf());
+    let mut out = vec![];
+    for entry in fs::read_dir(&parent).into_iter().flatten().flatten() {
+        let path = entry.path();
+        let ws = Workspace::open(path.clone());
+        if !path.is_dir() || !ws.exists() {
+            continue;
+        }
+        let is_here = here.as_deref() == Some(path.as_path());
+        // The open company may be unlocked in memory; use that copy for its counts.
+        out.push(match (&open, is_here) {
+            (Some(w), true) => w.summary(true),
+            _ => ws.summary(false),
+        });
+    }
+    out.sort_by(|a, b| b.current.cmp(&a.current).then(a.name.to_lowercase().cmp(&b.name.to_lowercase())));
+    Ok(out)
+}
+
+/// Moves into another company from the City view. Only folders inside
+/// Documents/Nexart HQ can be opened this way.
+#[tauri::command]
+fn company_switch(app: AppHandle, state: State<AppState>, root: String) -> Result<Option<Snapshot>, String> {
+    let parent = app.path().document_dir().map_err(|e| e.to_string())?.join(COMPANIES_DIR);
+    let target = PathBuf::from(&root);
+    let inside = fs::canonicalize(&target).ok().zip(fs::canonicalize(&parent).ok()).is_some_and(|(t, p)| t.starts_with(&p) && t != p);
+    if !inside || !Workspace::open(target.clone()).exists() {
+        return Err("That company is not in the Nexart HQ folder.".into());
+    }
+    {
+        let _guard = state.lock.lock().map_err(|e| e.to_string())?;
+        *state.key.lock().map_err(|e| e.to_string())? = None;
+        fs::write(pointer_path(&app)?, target.to_string_lossy().as_bytes()).map_err(|e| e.to_string())?;
+    }
+    load_company(app)
+}
+
 #[tauri::command]
 fn close_company(app: AppHandle, state: State<AppState>) -> Result<(), String> {
     *state.key.lock().map_err(|e| e.to_string())? = None;
@@ -1511,6 +1553,37 @@ fn media_remove(app: AppHandle, state: State<AppState>, name: String) -> Result<
     media::remove(ws.root(), &name)?;
     ws.append_event("media_removed", Some("marketing"), &format!("Removed from the media library: {name}"))?;
     Ok(media::list(ws.root()))
+}
+
+/// Pictures, videos and lobby cards the owner chose to share (PRD T11, T16)
+/// go to the company's shared/ folder, which then opens on the file.
+#[tauri::command]
+fn share_save(app: AppHandle, name: String, data: String) -> Result<String, String> {
+    use base64::Engine as _;
+    let ws = require(&app)?;
+    let clean = share_name(&name)?;
+    let bytes = base64::engine::general_purpose::STANDARD.decode(data.split(',').next_back().unwrap_or("").as_bytes()).map_err(|_| "That file could not be saved.".to_string())?;
+    if bytes.is_empty() || bytes.len() > 200 * 1024 * 1024 {
+        return Err("That file could not be saved.".into());
+    }
+    let dir = ws.root().join("shared");
+    fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let target = dir.join(&clean);
+    fs::write(&target, bytes).map_err(|e| e.to_string())?;
+    let _ = app.opener().reveal_item_in_dir(&target);
+    Ok(target.to_string_lossy().into_owned())
+}
+
+/// A plain file name with one of the shareable endings.
+fn share_name(name: &str) -> Result<String, String> {
+    let base = name.rsplit(['/', '\\']).next().unwrap_or("");
+    let clean: String = base.chars().map(|c| if c.is_alphanumeric() || c == '.' || c == '-' || c == '_' { c } else { '-' }).take(100).collect();
+    let clean = clean.trim_matches(['.', '-']).to_string();
+    let ok = [".png", ".webm", ".mp4", ".json"].iter().any(|e| clean.to_ascii_lowercase().ends_with(e));
+    if clean.is_empty() || !ok {
+        return Err("Only pictures, videos and lobby cards can be saved here.".into());
+    }
+    Ok(clean)
 }
 
 /// PRD 14.5: everything as normal files, in a folder next to the company.
@@ -1684,6 +1757,9 @@ pub fn run() {
             license_activate,
             license_remove,
             ai_transcribe,
+            companies_list,
+            share_save,
+            company_switch,
             site_read,
             shortcut_set,
             tray::tray_set
@@ -1697,4 +1773,17 @@ pub fn run() {
                 tray::show(_app);
             }
         });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::share_name;
+
+    #[test]
+    fn shared_files_keep_plain_names_and_known_endings() {
+        assert_eq!(share_name("../My building.png").unwrap(), "My-building.png");
+        assert_eq!(share_name("lina.nexart-lobby.json").unwrap(), "lina.nexart-lobby.json");
+        assert!(share_name("run.exe").is_err());
+        assert!(share_name("...").is_err());
+    }
 }

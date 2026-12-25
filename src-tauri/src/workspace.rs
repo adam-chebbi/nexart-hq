@@ -272,7 +272,37 @@ pub struct Workspace {
     lock: Option<crate::crypt::Lock>,
 }
 
+/// One company as the City view shows it (PRD T13): no records, only counts.
+#[derive(Debug, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct CompanySummary {
+    pub root: String,
+    pub name: String,
+    /// Locked with a password: only the folder name is known.
+    pub locked: bool,
+    pub floors: Vec<String>,
+    pub waiting: usize,
+    pub current: bool,
+}
+
 impl Workspace {
+    /// Counts for the City view, without decrypting anything.
+    pub fn summary(&self, current: bool) -> CompanySummary {
+        let folder = self.root.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        let state = if self.is_encrypted() && self.lock.is_none() { None } else { self.load_state().ok() };
+        match state {
+            Some(st) => CompanySummary {
+                root: self.root.to_string_lossy().into_owned(),
+                name: st.profile.get("name").and_then(Value::as_str).filter(|n| !n.trim().is_empty()).map(str::to_string).unwrap_or(folder),
+                locked: false,
+                floors: st.departments.iter().map(|d| d.id.clone()).collect(),
+                waiting: st.approvals.iter().filter(|a| a.status == ApprovalStatus::Waiting).count(),
+                current,
+            },
+            None => CompanySummary { root: self.root.to_string_lossy().into_owned(), name: folder, locked: true, floors: vec![], waiting: 0, current },
+        }
+    }
+
     pub fn open(root: PathBuf) -> Self {
         Self { root, lock: None }
     }
@@ -962,6 +992,15 @@ mod tests {
         bad = NewApproval { department_id: "marketing".into(), title: "y".into(), reason: "".into(), affects: "".into(), content: "".into(), can_undo: true, source: None, action: None, kind: None };
         assert!(ws.add_draft(bad).is_ok());
         fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn city_summary_counts_without_records() {
+        let root = temp_root("city");
+        let ws = Workspace::create(root.clone(), sample()).unwrap();
+        let s = ws.summary(true);
+        assert_eq!((s.name.as_str(), s.locked, s.floors.len(), s.waiting, s.current), ("Lumina Candles", false, 1, 1, true));
+        let _ = fs::remove_dir_all(root);
     }
 
     #[test]
