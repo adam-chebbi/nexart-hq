@@ -19,6 +19,10 @@ import type { DepartmentId, Profile } from "../domain/types";
 import { useStore } from "../store";
 import { Mark, PRODUCT_NAME, Wordmark } from "../ui/brand";
 import { t } from "../i18n";
+import { backend } from "../backend";
+import { Icon } from "../design/kit";
+import { MAX_FILE, TEXT_FILE, applySuggestion, fromSite, fromText, type Suggestion } from "../domain/prefill";
+import { VoiceButton } from "./Voice";
 
 const DRAFT_KEY = "nexart-hq:onboarding-draft";
 
@@ -219,6 +223,7 @@ function StepView({ step, profile, floors, update, setFloors, onEnter }: StepPro
               }
             }}
           />
+          <Prefill update={update} />
         </Ask>
       );
     case "name": {
@@ -393,6 +398,91 @@ function Choices<T extends string>({ options, selected, onPick }: { options: { v
         );
       })}
     </div>
+  );
+}
+
+type Field = "name" | "sentence" | "language" | "currency";
+
+/** PRD N9: fill in from a website, a file or the owner's voice, always with confirmation. */
+function Prefill({ update }: { update(p: Partial<Profile>): void }) {
+  const [url, setUrl] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [found, setFound] = useState<Suggestion | null>(null);
+  const [keep, setKeep] = useState<Partial<Record<Field, boolean>>>({});
+  const show = (s: Suggestion) => {
+    const fields = (["name", "sentence", "language", "currency"] as Field[]).filter((f) => s[f]);
+    if (!fields.length) return setError(t("Nothing useful was found there. Write the sentence yourself."));
+    setError(null);
+    setFound(s);
+    setKeep(Object.fromEntries(fields.map((f) => [f, true])));
+  };
+  const readSite = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      show(fromSite(await backend.siteRead(url)));
+    } catch (e) {
+      setError(t(e instanceof Error ? e.message : String(e)));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const readFile = async (file: File | undefined) => {
+    if (!file) return;
+    if (!TEXT_FILE.test(file.name) || file.size > MAX_FILE) return setError(t("Choose a text file (.txt, .md or .html) under 500 KB."));
+    const raw = await file.text();
+    const text = /\.html?$/i.test(file.name) ? new DOMParser().parseFromString(raw, "text/html").body.innerText : raw;
+    show(fromText(text, file.name));
+  };
+  const labels: Record<Field, string> = { name: t("Name"), sentence: t("What you do"), language: t("Language"), currency: t("Currency") };
+  const value = (f: Field) => (f === "language" ? (found?.language === "fr" ? "Français" : "English") : String(found?.[f] ?? ""));
+  return (
+    <details className="onb-prefill">
+      <summary>{t("Fill this in for me, from my website, a file or my voice")}</summary>
+      <div className="onb-prefill-row">
+        <Icon name="globe" size={16} />
+        <input className="onb-prefill-url" type="url" inputMode="url" placeholder="www.mycompany.com" value={url} onChange={(e) => setUrl(e.target.value)} onKeyDown={(e) => e.key === "Enter" && url.trim() && void readSite()} aria-label={t("Website address")} />
+        <button className="btn btn-small" disabled={!url.trim() || busy} onClick={() => void readSite()}>
+          {busy ? t("Reading…") : t("Read it")}
+        </button>
+        <label className="btn btn-small">
+          {t("Choose a file")}
+          <input type="file" accept=".txt,.md,.markdown,.html,.htm,.csv" hidden onChange={(e) => void readFile(e.target.files?.[0])} />
+        </label>
+        <VoiceButton label={t("Tell me about the business")} onText={(words) => show(fromText(words, t("what you said")))} onError={setError} />
+      </div>
+      <p className="muted small">{t("The page or file is read on this computer. Your voice goes to your speech provider and only the words come back. Nothing is used until you say so.")}</p>
+      {error && <p className="small error">{error}</p>}
+      {found && (
+        <div className="onb-found" role="group" aria-label={t("Suggestions")}>
+          <p className="small">{t("Found in {source}:", { source: found.source })}</p>
+          {(Object.keys(keep) as Field[]).map((f) => (
+            <label key={f} className="check">
+              <input type="checkbox" checked={!!keep[f]} onChange={(e) => setKeep((k) => ({ ...k, [f]: e.target.checked }))} />
+              <span>
+                <span className="muted">{labels[f]}:</span> {value(f)}
+              </span>
+            </label>
+          ))}
+          <div className="onb-actions">
+            <button
+              className="btn btn-primary btn-small"
+              disabled={!Object.values(keep).some(Boolean)}
+              onClick={() => {
+                update(applySuggestion(found, keep));
+                setFound(null);
+              }}
+            >
+              {t("Use these")}
+            </button>
+            <button className="btn btn-ghost btn-small" onClick={() => setFound(null)}>
+              {t("No thanks")}
+            </button>
+          </div>
+        </div>
+      )}
+    </details>
   );
 }
 

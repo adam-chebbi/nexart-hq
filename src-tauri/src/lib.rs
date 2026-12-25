@@ -8,6 +8,7 @@ mod mail;
 mod mcp;
 mod media;
 mod saver;
+mod site;
 mod skills;
 mod social;
 mod team;
@@ -310,6 +311,41 @@ fn ai_forget_key(app: AppHandle, ai_state: State<AiState>, provider: String) -> 
 #[tauri::command]
 async fn ai_models(app: AppHandle, ai_state: State<'_, AiState>, provider: String) -> Result<Vec<ModelInfo>, String> {
     ai::list_models(&ai_state, &config_dir(&app)?, &provider).await
+}
+
+/// "Talk to your company": the recording goes to the owner's speech provider
+/// and only the words come back. AI stop applies here too.
+#[tauri::command]
+async fn ai_transcribe(app: AppHandle, ai_state: State<'_, AiState>, audio: String, mime: String, language: Option<String>) -> Result<String, String> {
+    use base64::Engine as _;
+    if ai_state.stopped.load(Ordering::SeqCst) {
+        return Err("AI work is stopped. Press \"Resume AI\" when you are ready.".into());
+    }
+    if audio.len() > ai::MAX_AUDIO * 4 / 3 + 4 {
+        return Err("The recording is too long. Keep it under a few minutes.".into());
+    }
+    let bytes = base64::engine::general_purpose::STANDARD.decode(audio.as_bytes()).map_err(|_| "The recording could not be read.".to_string())?;
+    ai::transcribe(&ai_state, &config_dir(&app)?, bytes, &mime, language.as_deref()).await
+}
+
+/// PRD N9: reads the owner's website once so onboarding can suggest answers.
+#[tauri::command]
+async fn site_read(ai_state: State<'_, AiState>, url: String) -> Result<site::SiteText, String> {
+    site::read(&ai_state.http, &url).await
+}
+
+/// The key that brings Nexart HQ forward and opens "Ask your company".
+const ASK_SHORTCUT: &str = "CommandOrControl+Shift+Space";
+
+#[tauri::command]
+fn shortcut_set(app: AppHandle, enabled: bool) -> Result<(), String> {
+    use tauri_plugin_global_shortcut::GlobalShortcutExt;
+    let gs = app.global_shortcut();
+    let _ = gs.unregister_all();
+    if enabled {
+        gs.register(ASK_SHORTCUT).map_err(|_| "Another app already uses Ctrl+Shift+Space, so the shortcut is off.".to_string())?;
+    }
+    Ok(())
 }
 
 /// Sends one request through the Token Saver to the chosen provider.
@@ -1529,6 +1565,17 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_notification::init())
+        .plugin(
+            tauri_plugin_global_shortcut::Builder::new()
+                .with_handler(|app, _shortcut, event| {
+                    use tauri::Emitter;
+                    if event.state() == tauri_plugin_global_shortcut::ShortcutState::Pressed {
+                        tray::show(app);
+                        let _ = app.emit("global-ask", ());
+                    }
+                })
+                .build(),
+        )
         .manage(AppState { lock: Mutex::new(()), key: Mutex::new(None) })
         .manage(tray::TrayState::new())
         .setup(|app| {
@@ -1636,6 +1683,9 @@ pub fn run() {
             license_status,
             license_activate,
             license_remove,
+            ai_transcribe,
+            site_read,
+            shortcut_set,
             tray::tray_set
         ])
         .build(tauri::generate_context!())

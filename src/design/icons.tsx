@@ -35,6 +35,9 @@ import {
   ChevronDown,
   Pencil,
   Trash2,
+  Mic,
+  Columns2,
+  Globe,
   type LucideIcon,
 } from "lucide-react";
 
@@ -74,6 +77,9 @@ const ICONS = {
   down: ChevronDown,
   edit: Pencil,
   delete: Trash2,
+  mic: Mic,
+  compare: Columns2,
+  globe: Globe,
 } satisfies Record<string, LucideIcon>;
 
 export type IconName = keyof typeof ICONS;

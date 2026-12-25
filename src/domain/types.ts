@@ -409,3 +409,13 @@ export interface Person {
   notes: string;
   createdAt: number;
 }
+
+/** A web page read for onboarding (PRD N9). */
+export interface SiteText {
+  url: string;
+  title: string;
+  siteName: string;
+  description: string;
+  language: string;
+  text: string;
+}

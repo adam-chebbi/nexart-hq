@@ -548,8 +548,9 @@ function Companion() {
   const change = (patch: Partial<CompanionPrefs>) => {
     const next = { ...prefs, ...patch };
     set(next);
-    setPrefs(next);
+    void setPrefs(next).then((why) => setNote(why));
   };
+  const mac = navigator.userAgent.includes("Mac");
   return (
     <section className="card settings-block">
       <h2 className="section-h">{t("Notifications")}</h2>
@@ -572,6 +573,14 @@ function Companion() {
           {t("Keep running in the tray when the window is closed")}
           <br />
           <span className="muted small">{t("So the brief can arrive. Quit from the tray icon to close the app completely.")}</span>
+        </span>
+      </label>
+      <label className="check">
+        <input type="checkbox" checked={prefs.shortcut} onChange={(e) => change({ shortcut: e.target.checked })} />
+        <span>
+          {t("Open “Ask your company” from anywhere with {keys}", { keys: mac ? "⌘ ⇧ Space" : "Ctrl+Shift+Space" })}
+          <br />
+          <span className="muted small">{t("Works even when another app is in front.")}</span>
         </span>
       </label>
       {note && <p className="small error">{note}</p>}

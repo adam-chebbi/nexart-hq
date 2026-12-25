@@ -461,6 +461,70 @@ async fn compat_chat(state: &AiState, p: &Provider, base: &str, key: &str, req: 
     })
 }
 
+// ---------- speech to text ("Talk to your company") ----------
+
+/// Providers that turn speech into text, in the order they are tried.
+/// Groq has a free tier; OpenAI is paid.
+pub const TRANSCRIBERS: [(&str, &str); 2] = [("groq", "whisper-large-v3-turbo"), ("openai", "gpt-4o-mini-transcribe")];
+/// Both providers refuse files above 25 MB; a few minutes of speech is far less.
+pub const MAX_AUDIO: usize = 20 * 1024 * 1024;
+
+/// The first provider with a key; with "Free only" on, only the free one.
+pub fn pick_transcriber(has_key: impl Fn(&str) -> bool, free_only: bool) -> Result<(&'static str, &'static str), String> {
+    TRANSCRIBERS
+        .iter()
+        .copied()
+        .filter(|(id, _)| !free_only || provider(id).map(|p| p.cost == Cost::FreeTier).unwrap_or(false))
+        .find(|(id, _)| has_key(id))
+        .ok_or_else(|| {
+            if free_only {
+                "Voice needs a Groq key (free) while \"Free only\" is on. Add one in Settings → AI.".into()
+            } else {
+                "Voice needs a Groq key (free) or an OpenAI key. Add one in Settings → AI.".into()
+            }
+        })
+}
+
+/// Sends the recording to the provider and returns the words. The audio is
+/// not saved anywhere on this computer.
+pub async fn transcribe(state: &AiState, dir: &Path, audio: Vec<u8>, mime: &str, language: Option<&str>) -> Result<String, String> {
+    if audio.is_empty() {
+        return Err("Nothing was recorded. Check the microphone and try again.".into());
+    }
+    if audio.len() > MAX_AUDIO {
+        return Err("The recording is too long. Keep it under a few minutes.".into());
+    }
+    let settings = load_settings(dir);
+    let (id, model) = pick_transcriber(|id| matches!(get_key(id), Ok(Some(_))), settings.free_only)?;
+    let p = provider(id)?;
+    let key = require_key(p)?;
+    let base = base_url(p, &settings)?;
+    let ext = if mime.contains("ogg") { "ogg" } else if mime.contains("mp4") || mime.contains("m4a") { "m4a" } else if mime.contains("wav") { "wav" } else { "webm" };
+    let part = reqwest::multipart::Part::bytes(audio).file_name(format!("speech.{ext}")).mime_str(mime.split(';').next().unwrap_or("audio/webm")).map_err(err)?;
+    let mut form = reqwest::multipart::Form::new().text("model", model).text("response_format", "json").part("file", part);
+    if let Some(lang) = language.filter(|l| l.len() == 2) {
+        form = form.text("language", lang.to_string());
+    }
+    let res = state
+        .http
+        .post(format!("{base}/audio/transcriptions"))
+        .bearer_auth(key)
+        .multipart(form)
+        .send()
+        .await
+        .map_err(|e| connection_error(p, &base, e))?;
+    let status = res.status();
+    let body: Value = res.json().await.unwrap_or(Value::Null);
+    if !status.is_success() {
+        return Err(http_error(p, status.as_u16(), &body));
+    }
+    let text = body.get("text").and_then(Value::as_str).unwrap_or_default().trim().to_string();
+    if text.is_empty() {
+        return Err("No words were heard. Speak a little closer to the microphone.".into());
+    }
+    Ok(text)
+}
+
 // ---------- plain error messages (PRD 9.3: what happened, what is safe, what to do) ----------
 
 fn provider_message(body: &Value) -> String {
@@ -563,5 +627,13 @@ mod tests {
         let p = provider("openrouter").unwrap();
         assert!(http_error(p, 429, &Value::Null).contains("Try again later"));
         assert!(http_error(p, 401, &json!({"error": {"message": "bad key"}})).contains("bad key"));
+    }
+
+    #[test]
+    fn transcriber_prefers_free_and_respects_free_only() {
+        assert_eq!(pick_transcriber(|_| true, false).unwrap().0, "groq");
+        assert_eq!(pick_transcriber(|id| id == "openai", false).unwrap().0, "openai");
+        assert!(pick_transcriber(|id| id == "openai", true).is_err());
+        assert!(pick_transcriber(|_| false, false).unwrap_err().contains("Groq"));
     }
 }

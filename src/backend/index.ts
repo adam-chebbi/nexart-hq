@@ -34,6 +34,7 @@ import type {
   UpdateInfo,
   NewCompany,
   Snapshot,
+  SiteText,
   UsageSummary,
 } from "../domain/types";
 import { alwaysAsks } from "../domain/departments";
@@ -100,6 +101,10 @@ export interface Backend {
   /** `fresh` skips the saved copy and asks the provider again. */
   aiChat(request: ChatRequest, departmentId?: DepartmentId, baselineTokens?: number, fresh?: boolean): Promise<ChatReply>;
   aiStop(): Promise<AiStatus>;
+  /** Speech to text through Groq (free tier) or OpenAI; `audio` is base64. */
+  aiTranscribe(audio: string, mime: string, language?: string): Promise<string>;
+  /** PRD N9: reads a public web page as plain text. */
+  siteRead(url: string): Promise<SiteText>;
   aiResume(): Promise<AiStatus>;
   addFloor(department: Department): Promise<Snapshot>;
   removeFloor(id: DepartmentId): Promise<Snapshot>;
@@ -229,6 +234,8 @@ const desktop: Backend = {
     invoke<ChatReply>("ai_chat", { request, departmentId: departmentId ?? null, baselineTokens: baselineTokens ?? null, fresh: fresh ?? false }),
   aiStop: () => invoke<AiStatus>("ai_stop"),
   aiResume: () => invoke<AiStatus>("ai_resume"),
+  aiTranscribe: (audio, mime, language) => invoke<string>("ai_transcribe", { audio, mime, language: language ?? null }),
+  siteRead: (url) => invoke<SiteText>("site_read", { url }),
   addFloor: (department) => invoke<Snapshot>("add_floor", { department }),
   removeFloor: (id) => invoke<Snapshot>("remove_floor", { id }),
   updateFloor: (id, patch) => invoke<Snapshot>("update_floor", { id, patch }),
@@ -447,6 +454,12 @@ function browserBackend(): Backend {
       throw new Error(DESKTOP_ONLY);
     },
     async aiChat() {
+      throw new Error(DESKTOP_ONLY);
+    },
+    async aiTranscribe() {
+      throw new Error(DESKTOP_ONLY);
+    },
+    async siteRead() {
       throw new Error(DESKTOP_ONLY);
     },
     async aiStop() {

@@ -45,7 +45,7 @@ So:
 | N6 | P0 | Done | Draft kept in local storage. |
 | N7 | P0 | Done | Built-in question tree, zero tokens. |
 | N8 | P0 | Done | An "I don't know yet" chip. Answers left open become a CEO draft, "Decisions to make this week", with a common starting point (`starter.ts` `decisionsToMake`). |
-| N9 | P1 | Open | Fill in from a website, file or voice. |
+| N9 | P1 | Done | The first question has "Fill this in for me": a website (read once by the core, `site.rs`), a text file, or the owner's voice. Plain code suggests the name, the sentence, the language and the currency (`domain/prefill.ts`); the owner ticks what to use. No AI is needed. |
 | N10 | P0 | Done | A 60-second guided visit of the user's own building (`TowerScreen.tsx` `Tour`). Starts once after the building rises; can be replayed from Settings → My company. |
 | N11 | P0 | Done | Settings → My company edits the answers and company.md (`MyCompany.tsx`, Rust `update_company`). |
 | N12 | P1 | Done | Check-ins at 7 and 30 days on Today. Answers go to the CEO floor's memory (`report.ts` `checkinDue`). |
@@ -131,7 +131,7 @@ So:
 | A6 | P0 | Done | Per floor, in the office: company AI, its own provider and model, or **No AI**. No AI is enforced in Rust `ai_chat`. |
 | A7 | P0 | Changed | Fallback to a **template draft** made on the computer, with the reason shown (there is no local model). |
 | A8 | P0 | Done | Every draft says whether data left the computer. |
-| A9 | P1 | Open | Side-by-side compare. |
+| A9 | P1 | Done | After a one-floor request, "Compare with another model" asks any connected provider and model the same thing and shows both answers side by side; the owner keeps one. "Free only" still applies. |
 
 ## Token Saver (13.4)
 
@@ -173,7 +173,7 @@ So:
 | Building grows with milestones | Done | Real milestones on Today and in the Board office, and one roof flag each in 3D. |
 | Warnings | Done | Do now: overdue invoices and follow-ups. |
 | Weekly report | Done | Evening report and weekly report, filed by the CEO, counted from the log with no AI. |
-| Global shortcut, voice | Open | — |
+| Global shortcut, voice | Done | Ctrl+Shift+Space (⌘⇧Space) brings the app forward and opens Ask; it can be turned off in Settings. A microphone button in Ask and onboarding turns speech into text through Groq (free tier) or OpenAI; the recording is not kept. |
 | Work screen | Done | Tasks as a list, board (drag between columns) or calendar (drag between days). |
 | People screen | Done | Agents, teammates, clients, suppliers. |
 | Files with versions | Done | An earlier approved version moves to `work/versions/`. |

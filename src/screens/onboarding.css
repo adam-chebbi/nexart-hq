@@ -242,3 +242,31 @@
   flex: 1;
   min-width: 0;
 }
+
+.onb-prefill {
+  margin-top: var(--space-4);
+}
+.onb-prefill > summary {
+  cursor: pointer;
+  color: var(--color-text-muted, inherit);
+  font-size: var(--text-sm, 0.875rem);
+}
+.onb-prefill-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-block: var(--space-3) var(--space-2);
+}
+.onb-prefill-url {
+  flex: 1 1 14rem;
+  min-width: 0;
+}
+.onb-found {
+  display: grid;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md, 8px);
+}

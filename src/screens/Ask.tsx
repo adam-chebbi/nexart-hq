@@ -3,10 +3,12 @@ import { backend, type ChatMessage, type ChatReply } from "../backend";
 import { parseToolCall, resultMessage, toolIndex, usableTools, type McpServer } from "../domain/tools";
 import { draftKind, spec } from "../domain/departments";
 import { BOARD_MEMO_PROMPT, REVIEW_BY_DEFAULT, REVIEW_PROMPT, boardViewPrompt, contextList, draftTitle, estimateTokens, handoffNote, matchSkill, reviewOk, routeAll, systemPrompt, templateDraft } from "../domain/prompts";
-import { allowedUnderFreeOnly, providerInfo, type ProviderId } from "../domain/providers";
+import { PROVIDERS, allowedUnderFreeOnly, providerInfo, type ProviderId } from "../domain/providers";
 import type { CatalogSkill, DepartmentId } from "../domain/types";
 import { floors, skillsFor, useStore } from "../store";
 import { clearJob, loadJob, saveJob, spent, type Job, type SavedJob, type Step } from "../domain/job";
+import { VoiceButton } from "./Voice";
+import { CompareModels } from "./Compare";
 import { COMBINE_PROMPT, fallbackSplit, parseSplit, partRequest, planMarkdown, splitPrompt } from "../domain/split";
 import { Markdown } from "../ui/Markdown";
 import { Alert, Overlay, Pill, Tabs, confirmAction, useFocusTrap } from "../design/kit";
@@ -360,6 +362,7 @@ export function AskPanel() {
         />
 
         <div className="ask-meta">
+          <VoiceButton onText={(words) => setText((old) => (old.trim() ? `${old.trimEnd()} ${words}` : words))} onError={setError} />
           {mode === "work" && (
             <label className="small">
               {t("Floor")}{" "}
@@ -503,6 +506,21 @@ export function AskPanel() {
             </p>
           </div>
         ))}
+        {steps.length === 1 && steps[0].role === "work" && steps[0].reply && !steps[0].waiting && !busy && (
+          <CompareModels
+            first={steps[0]}
+            providers={PROVIDERS.filter((p) => ai?.keys[p.id])}
+            run={async (route) => {
+              const s0 = steps[0];
+              const floor = open.find((f) => f.id === s0.dept)!;
+              const body = s0.skillId ? await backend.skillRead(s0.skillId).catch(() => null) : null;
+              const system = systemPrompt(snapshot.brief, floor, { ...extrasFor(s0.dept, null), active: s0.skill && body ? { title: s0.skill, body } : null, tools: "" });
+              const reply = await backend.aiChat({ provider: route.provider, model: route.model, system, messages: [{ role: "user", content: text.trim() }] }, s0.dept);
+              return { ...s0, reply, text: reply.text, review: null, used: [], fallback: null };
+            }}
+            onKeep={(chosen) => setSteps([chosen])}
+          />
+        )}
         {steps.length > 0 && !busy && (
           <div className="approval-actions">
             <button className="btn btn-primary" onClick={() => void keep()}>

@@ -1,5 +1,5 @@
 {
- "generated": "2026-12-24",
+ "generated": "2026-12-25",
  "npm": [
   {
    "name": "@babel/runtime",
@@ -854,6 +854,11 @@
    "license": "MIT"
   },
   {
+   "name": "gethostname",
+   "version": "1.1.0",
+   "license": "Apache-2.0"
+  },
+  {
    "name": "getrandom",
    "version": "0.2.17",
    "license": "MIT OR Apache-2.0"
@@ -897,6 +902,11 @@
    "name": "glob",
    "version": "0.3.4",
    "license": "MIT OR Apache-2.0"
+  },
+  {
+   "name": "global-hotkey",
+   "version": "0.8.0",
+   "license": "Apache-2.0 OR MIT"
   },
   {
    "name": "gloo-timers",
@@ -1190,6 +1200,11 @@
   },
   {
    "name": "keyboard-types",
+   "version": "0.7.0",
+   "license": "MIT OR Apache-2.0"
+  },
+  {
+   "name": "keyboard-types",
    "version": "0.8.3",
    "license": "MIT OR Apache-2.0"
   },
@@ -1302,6 +1317,11 @@
    "name": "mime",
    "version": "0.3.18",
    "license": "MIT OR Apache-2.0"
+  },
+  {
+   "name": "mime_guess",
+   "version": "2.0.5",
+   "license": "MIT"
   },
   {
    "name": "minimal-lexical",
@@ -2099,6 +2119,11 @@
    "license": "Apache-2.0 OR MIT"
   },
   {
+   "name": "tauri-plugin-global-shortcut",
+   "version": "2.4.1",
+   "license": "Apache-2.0 OR MIT"
+  },
+  {
    "name": "tauri-plugin-notification",
    "version": "2.8.1",
    "license": "Apache-2.0 OR MIT"
@@ -2292,6 +2317,11 @@
    "name": "uds_windows",
    "version": "1.2.1",
    "license": "MIT"
+  },
+  {
+   "name": "unicase",
+   "version": "2.10.0",
+   "license": "MIT OR Apache-2.0"
   },
   {
    "name": "unicode-ident",
@@ -2635,6 +2665,11 @@
   },
   {
    "name": "windows-sys",
+   "version": "0.59.0",
+   "license": "MIT OR Apache-2.0"
+  },
+  {
+   "name": "windows-sys",
    "version": "0.61.2",
    "license": "MIT OR Apache-2.0"
   },
@@ -2689,9 +2724,24 @@
    "license": "MIT"
   },
   {
+   "name": "x11rb",
+   "version": "0.13.2",
+   "license": "MIT OR Apache-2.0"
+  },
+  {
+   "name": "x11rb-protocol",
+   "version": "0.13.2",
+   "license": "MIT OR Apache-2.0"
+  },
+  {
    "name": "xattr",
    "version": "1.7.0",
    "license": "MIT OR Apache-2.0"
+  },
+  {
+   "name": "xkeysym",
+   "version": "0.2.1",
+   "license": "MIT OR Apache-2.0 OR Zlib"
   },
   {
    "name": "yansi",

@@ -15,11 +15,13 @@ export interface CompanionPrefs {
   /** "HH:MM", local time. */
   time: string;
   keepInTray: boolean;
+  /** Ctrl+Shift+Space (Cmd on a Mac) opens "Ask your company" from anywhere. */
+  shortcut: boolean;
 }
 
 const KEY = "nexart-hq:companion";
 const SENT = "nexart-hq:brief-sent";
-const DEFAULTS: CompanionPrefs = { brief: true, time: "08:30", keepInTray: true };
+const DEFAULTS: CompanionPrefs = { brief: true, time: "08:30", keepInTray: true, shortcut: true };
 
 export function getPrefs(): CompanionPrefs {
   try {
@@ -29,18 +31,23 @@ export function getPrefs(): CompanionPrefs {
   }
 }
 
-export function setPrefs(prefs: CompanionPrefs) {
+/** Saves the choices; resolves to an error message if the shortcut could not be set. */
+export function setPrefs(prefs: CompanionPrefs): Promise<string | null> {
   try {
     localStorage.setItem(KEY, JSON.stringify(prefs));
   } catch {
     /* not remembered */
   }
-  void applyTray(prefs);
+  return applyTray(prefs);
 }
 
-async function applyTray(prefs: CompanionPrefs) {
-  if (backend.kind !== "desktop") return;
+async function applyTray(prefs: CompanionPrefs): Promise<string | null> {
+  if (backend.kind !== "desktop") return null;
   await invoke("tray_set", { keep: prefs.keepInTray, labels: [t("Open Nexart HQ"), t("Stop all AI work"), t("Quit")] }).catch(() => undefined);
+  return invoke("shortcut_set", { enabled: prefs.shortcut }).then(
+    () => null,
+    (e: unknown) => t(String(e)),
+  );
 }
 
 export async function notify(title: string, body: string): Promise<boolean> {
@@ -68,6 +75,11 @@ export function useCompanion() {
     if (backend.kind !== "desktop") return;
     void applyTray(getPrefs());
     const off = listen("tray-stop-ai", () => void stopAi());
+    // The global shortcut: the window is already brought forward by the core.
+    const offAsk = listen("global-ask", () => {
+      const { ask, openAsk } = useStore.getState();
+      if (!ask) openAsk({ text: "", departmentId: null });
+    });
 
     const tick = () => {
       let last: string | null = null;
@@ -103,6 +115,7 @@ export function useCompanion() {
     return () => {
       window.clearInterval(id);
       void off.then((f) => f());
+      void offAsk.then((f) => f());
     };
   }, [stopAi]);
 }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { briefDue } from "./companion";
 
-const prefs = { brief: true, time: "08:30", keepInTray: true };
+const prefs = { brief: true, time: "08:30", keepInTray: true, shortcut: true };
 
 describe("morning brief", () => {
   it("is due after the chosen time, once a day", () => {
